@@ -35,6 +35,9 @@ def run_cruise_simulation(cruise, follow_time, t_end=20.):
                       [MIN_FOLLOW_TIME, DEFAULT_FOLLOW_TIME, 1.5, MAX_FOLLOW_TIME], # follow_time
                       [5,35])) # speed
 class TestCruiseSpeed(OpenpilotTestCase):
+  personality: str
+  speed: int
+
   def test_cruise_speed(self):
     print(f'Testing {self.speed} m/s')
     cruise_speed = float(self.speed)
@@ -46,6 +49,9 @@ class TestCruiseSpeed(OpenpilotTestCase):
 # TODO: test pcmCruise and pcmCruiseSpeed
 @parameterized_class(('pcm_cruise', 'pcm_cruise_speed'), [(False, True)])
 class TestVCruiseHelper(OpenpilotTestCase):
+  pcm_cruise: bool
+  pcm_cruise_speed: bool
+
   def setup_method(self):
     self.CP = car.CarParams(pcmCruise=self.pcm_cruise)
     self.CP_SP = custom.CarParamsSP(pcmCruiseSpeed=self.pcm_cruise_speed)

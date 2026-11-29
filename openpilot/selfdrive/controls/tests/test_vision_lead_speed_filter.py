@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 
 from openpilot.common.realtime import DT_MDL
-from cereal import log
+from openpilot.cereal import log
 from openpilot.selfdrive.controls.radard import VisionLeadSpeedFilter, get_RadarState_from_vision, stretch_vision_a_lead
 
 

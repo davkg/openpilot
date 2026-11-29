@@ -34,6 +34,9 @@ def run_following_distance_simulation(v_lead, t_end=100.0, follow_time=DEFAULT_F
                       [MIN_FOLLOW_TIME, 0.9, DEFAULT_FOLLOW_TIME, 1.5, MAX_FOLLOW_TIME], # follow_time
                       [0,10,35])) # speed
 class TestFollowingDistance(OpenpilotTestCase):
+  personality: int
+  speed: int
+
   def test_following_distance(self):
     v_lead = float(self.speed)
     simulation_steady_state = run_following_distance_simulation(v_lead, follow_time=self.follow_time)

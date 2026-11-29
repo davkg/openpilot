@@ -113,7 +113,7 @@ class Player:
     self.outlines_key, self.outlines_pending = None, None
 
   def width(self, s: str, size: float = 17, font: str = 'ui') -> float:
-    return rl.measure_text_ex(self.fonts[font], s, size, 0).x  # noqa: TID251  # text_measure scales for the ui's fonts; this window draws unscaled
+    return rl.measure_text_ex(self.fonts[font], s, size, 0).x  # text_measure scales for the ui's fonts; this window draws unscaled
 
   def text(self, s: str, x: float, y: float, size: float = 17, color: tuple = V.INK, font: str = 'ui') -> float:
     rl.draw_text_ex(self.fonts[font], s, rl.Vector2(x, y - size / 2), size, 0, rgb(color))

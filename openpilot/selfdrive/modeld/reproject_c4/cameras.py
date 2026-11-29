@@ -1,10 +1,14 @@
 """camerad's narrow and wide frames paired by start-of-frame time, as modeld pairs them on a two-camera device."""
 
-from msgq.visionipc import VisionIpcClient
+from typing import TYPE_CHECKING
+
 from openpilot.common.swaglog import cloudlog
 
+if TYPE_CHECKING:  # the build imports this package before msgq's bindings exist
+  from msgq.visionipc import VisionIpcClient
 
-def recv_pair(narrow: VisionIpcClient, wide: VisionIpcClient):
+
+def recv_pair(narrow: 'VisionIpcClient', wide: 'VisionIpcClient'):
   """The newest narrow frame and the wide frame taken with it, or None. The narrow client conflates; the wide must not,
   so the frames it queued can be drained up to the narrow's."""
   buf_n = narrow.recv()

@@ -1,11 +1,12 @@
 from opendbc.car.structs import car
-from openpilot.cereal import custom
+from openpilot.cereal import custom, log
 from openpilot.common.parameterized import parameterized_class
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.selfdrive.selfdrived.events import Events
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 from openpilot.sunnypilot.selfdrive.car.cruise_helpers import CruiseHelper, DISTANCE_LONG_PRESS
-from openpilot.sunnypilot.selfdrive.controls.lib.follow_time import MIN_FOLLOW_TIME, MAX_FOLLOW_TIME, follow_time_bars, step_follow_time
+from openpilot.sunnypilot.selfdrive.controls.lib.follow_time import (MIN_FOLLOW_TIME, MAX_FOLLOW_TIME, follow_time_bars,
+                                                                  follow_time_personality, step_follow_time)
 
 ButtonEvent = car.CarState.ButtonEvent
 ButtonType = car.CarState.ButtonEvent.Type
@@ -147,3 +148,9 @@ class TestCruiseHelper(OpenpilotTestCase):
   def test_follow_time_bars(self) -> None:
     for t, bars in ((0.7, 1), (0.9, 1), (1.0, 2), (1.2, 2), (1.3, 3), (1.6, 3), (1.7, 4), (2.0, 4)):
       assert follow_time_bars(t) == bars, t
+
+  def test_follow_time_personality(self) -> None:
+    # the accel boost tier follows the dash bars
+    P = log.LongitudinalPersonality
+    for t, personality in ((0.7, P.aggressive), (0.9, P.aggressive), (1.0, P.standard), (1.2, P.standard), (1.4, P.relaxed), (2.0, P.relaxed)):
+      assert follow_time_personality(t) == personality, t

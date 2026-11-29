@@ -4,7 +4,7 @@ import argparse
 import pickle
 import numpy as np
 from tinygrad import Tensor, Device, TinyJit
-from tinygrad.engine.realize import lower_and_compile
+from tinygrad.codegen.compile import lower_and_compile
 from examples.openpilot.helpers import allocate_inputs, benchmark
 from examples.openpilot.compile_warp import NV12Frame, parse_frame
 

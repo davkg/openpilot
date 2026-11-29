@@ -19,7 +19,6 @@ import csv
 import os
 import re
 import sys
-from collections import defaultdict
 
 import numpy as np
 import matplotlib
@@ -33,7 +32,6 @@ from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import (
   COMFORT_BRAKE, get_STOP_DISTANCE,
 )
 from openpilot.selfdrive.test.longitudinal_maneuvers.maneuver import Maneuver
-from openpilot.selfdrive.test.longitudinal_maneuvers.plant import Plant
 
 
 def _solver_constants_hash():
@@ -308,41 +306,45 @@ def build_maneuvers(follow_time):
 
 
 def simulate(m):
-  """Run a maneuver through the real planner/MPC, capturing per-step state.
+  """Run a maneuver through the real planner/MPC (the maneuver's own loop), capturing per-step state.
 
   A maneuver may carry an optional `lead_swaps` attribute -- a list of
-  (time, gap) -- which teleports the lead to a new gap at that time. The Plant
+  (time, gap) -- which teleports the lead to a new gap at that time. The maneuver
   only tracks one continuous lead, so this is how a lead leaving the lane and
   a new, more distant one taking its place is modeled.
   """
-  plant = Plant(lead_relevancy=m.lead_relevancy, speed=m.speed, distance_lead=m.distance_lead,
-                enabled=m.enabled, only_lead2=m.only_lead2, only_radar=m.only_radar,
-                follow_time=m.follow_time, force_decel=m.force_decel,
-                mpc_lead=m.mpc_lead,
-                initial_lead_speed=float(m.speed_lead_values[0]) if m.mpc_lead else 0.0)
   swaps = sorted(getattr(m, 'lead_swaps', []))
-  d = defaultdict(list)
-  while plant.current_time < m.duration:
-    t = plant.current_time
-    if swaps and t >= swaps[0][0]:
-      plant.distance_lead = plant.distance + swaps.pop(0)[1]
-    v_lead = float(np.interp(t, m.breakpoints, m.speed_lead_values))
-    prob_lead = float(np.interp(t, m.breakpoints, m.prob_lead_values))
-    cruise = float(np.interp(t, m.breakpoints, m.cruise_values))
-    out = plant.step(v_lead, prob_lead, cruise)
-    visible = m.lead_relevancy and (m.only_radar or prob_lead > 0.5)
-    # In mpc_lead mode, the interp value is the lead's cruise *target*; the
-    # actual velocity is what plant just used in the radar message.
-    v_lead_actual = plant.v_lead_prev if m.mpc_lead else v_lead
-    d['t'].append(t)
-    d['v_ego'].append(out['speed'])
-    d['a'].append(out['acceleration'])
-    d['v_lead'].append(v_lead_actual if visible else np.nan)
-    d['v_lead_target'].append(v_lead if visible else np.nan)
-    d['v_cruise'].append(cruise)
-    d['d_rel'].append((out['distance_lead'] - out['distance']) if visible else np.nan)
-    d['source'].append(int(plant.planner.mpc.source))
-  return {k: np.array(v) for k, v in d.items()}
+  source = []
+  step = m._step
+
+  def _step(i):
+    if swaps and m.t[i] >= swaps[0][0]:
+      shift = m.x_ego[i] + swaps.pop(0)[1] - m.x_lead[i]
+      m.x_lead[i:] += shift
+      if m.model_x_lead is not m.x_lead:
+        m.model_x_lead[i:] += shift
+    step(i)
+    source.append(int(m.planner.mpc.source))
+
+  m._step = _step
+  m.evaluate()
+
+  # state after each planner step, as the step loop leaves it
+  n = len(m.t) - 1
+  visible = m.lead_present[:n]
+  v_lead = m.v_lead[1:n + 1]
+  # in mpc_lead mode speed_lead_values are the lead's cruise targets; the actual lead speed comes from lead_driver
+  v_lead_target = m.v_lead_target[1:n + 1] if m.mpc_lead else v_lead
+  return {
+    't': m.t[:n],
+    'v_ego': m.v_ego[1:n + 1],
+    'a': m.a_ego[1:n + 1],
+    'v_lead': np.where(visible, v_lead, np.nan),
+    'v_lead_target': np.where(visible, v_lead_target, np.nan),
+    'v_cruise': m.v_cruise[:n],
+    'd_rel': np.where(visible, m.x_lead[1:n + 1] - m.x_ego[1:n + 1], np.nan),
+    'source': np.array(source),
+  }
 
 
 def shade_sources(ax, t, source):

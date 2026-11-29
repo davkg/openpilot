@@ -6,7 +6,7 @@ See the LICENSE.md file in the root directory for more details.
 """
 from collections.abc import Iterable
 
-import pyray as rl
+import raylib_nb as rl
 
 
 ACCEL_LIMIT = 4.0  # m/s^2, clamp for vertical axis

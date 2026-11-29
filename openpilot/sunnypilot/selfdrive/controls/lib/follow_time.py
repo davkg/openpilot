@@ -5,6 +5,8 @@ The distance button steps it closer and the LKAS button steps it farther, both w
 """
 import numpy as np
 
+from openpilot.cereal import log
+
 MIN_FOLLOW_TIME = 0.7  # s
 MAX_FOLLOW_TIME = 2.0  # s
 # button steps: 0.1 s up to 1.0 s, 0.2 s above
@@ -46,3 +48,11 @@ def get_follow_time(selfdrive_state_sp) -> float:
 
 def follow_time_bars(t: float) -> int:
   return 1 + sum(round(t, 1) >= th for th in _BAR_THRESHOLDS)
+
+
+def follow_time_personality(t: float):
+  # stands in for the hidden personality where upstream still keys on it (accel boost): 1 bar aggressive, 2 standard, 3-4 relaxed
+  bars = follow_time_bars(t)
+  if bars == 1:
+    return log.LongitudinalPersonality.aggressive
+  return log.LongitudinalPersonality.standard if bars == 2 else log.LongitudinalPersonality.relaxed

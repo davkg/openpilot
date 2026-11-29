@@ -4,7 +4,7 @@ import pickle
 
 import numpy as np
 from tinygrad import Tensor
-from tinygrad.engine.realize import lower_and_compile
+from tinygrad.codegen.compile import lower_and_compile
 
 from openpilot.selfdrive.modeld.helpers import MODELS_DIR
 from openpilot.system.camerad.cameras.nv12_info import get_nv12_info

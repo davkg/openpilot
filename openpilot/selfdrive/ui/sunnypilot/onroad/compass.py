@@ -1,5 +1,5 @@
 import math
-import pyray as rl
+import raylib_nb as rl
 
 from openpilot.selfdrive.ui.sunnypilot.onroad.follow_distance_indicator import BG_HEIGHT, BG_WIDTH, CORNER_MARGIN
 from openpilot.selfdrive.ui.ui_state import ui_state
@@ -96,7 +96,7 @@ class CompassRenderer(Widget):
 
   def _render(self, rect: rl.Rectangle) -> None:
     # appear with the rest of the HUD (follow box, speed) once card is up, not on the first onroad frame
-    if ui_state.sm.recv_frame['carState'] < ui_state.started_frame:
+    if not ui_state.received_since_started('carState'):
       return
 
     radius = SLOT_SIZE / 2
@@ -123,7 +123,7 @@ class CompassRenderer(Widget):
     base_right = _rotate(cx + ARROW_BASE_HALF_WIDTH, cy - base_dist, angle, cx, cy)
 
     color = _with_alpha(INDICATOR_COLOR, alpha)
-    rl.draw_triangle(rl.Vector2(*tip), rl.Vector2(*base_left), rl.Vector2(*base_right), color)
+    rl.draw_triangle_fan([tip, base_left, base_right], 3, color)  # raylib_nb has no draw_triangle
 
   def _draw_center_text(self, cx: float, cy: float, text: str, alpha: float) -> None:
     size = measure_text_cached(self._font_bold, text, CENTER_FONT_SIZE)
