@@ -116,7 +116,7 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     output_should_stop_mpc = should_stop(v_ego, output_a_target_mpc)
     curve_offset = self.curve_speed.update(sm['modelV2'], sm['vehicleParameters'].roll)
     output_a_target_e2e = sm['modelV2'].action.desiredAcceleration + curve_offset
-    output_a_target_e2e = self.launch_gain.update(sm, output_a_target_e2e)  # per-model low-speed accel gain
+    output_a_target_e2e = self.launch_gain.update(sm, output_a_target_e2e)  # low-speed accel gain for the model driving
     output_should_stop_e2e = sm['modelV2'].action.shouldStop
 
     self.a_cruise = get_cruise_accel(v_cruise, v_ego, self.a_cruise, prev_output_a_target, self.dt)

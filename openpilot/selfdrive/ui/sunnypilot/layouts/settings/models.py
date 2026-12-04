@@ -116,9 +116,16 @@ class ModelsLayout(Widget):
                                         1, None, True, "", style.BUTTON_ACTION_WIDTH, None, True,
                                         lambda v: f"{v / 100:.2f} m")
 
+    launch_desc = tr("Scale up the model's acceleration when pulling away, fading out between 22 and 36 mph (36-58 km/h). " +
+                     "Braking and stopping are unchanged, and the follow distance still limits it. 1.00x is stock.")
+    self.launch_gain_big = option_item_sp(tr("Launch Boost - Big Model"), "LaunchGainBig", 100, 150, launch_desc,
+                                          5, None, True, "", style.BUTTON_ACTION_WIDTH, None, True, lambda v: f"{v / 100:.2f}x")
+    self.launch_gain_small = option_item_sp(tr("Launch Boost - Small Model"), "LaunchGainSmall", 100, 150, launch_desc,
+                                            5, None, True, "", style.BUTTON_ACTION_WIDTH, None, True, lambda v: f"{v / 100:.2f}x")
+
     self.items = [self.small_model_item, self.big_model_item, self.cancel_download_item, self.download_item, self.refresh_item, self.clear_cache_item,
-                  self.blendful_toggle, self.chestnut_gps_hold_toggle, self.lane_turn_desire_toggle, self.lane_turn_value_control, self.lagd_toggle,
-                  self.delay_control, self.camera_offset]
+                  self.launch_gain_big, self.launch_gain_small, self.blendful_toggle, self.chestnut_gps_hold_toggle, self.lane_turn_desire_toggle,
+                  self.lane_turn_value_control, self.lagd_toggle, self.delay_control, self.camera_offset]
 
   def _update_lagd_description(self, lagd_toggle: bool):
     desc = tr("Enable this for the car to learn and adapt its steering response time. Disable to use a fixed steering response time. " +
@@ -338,6 +345,9 @@ class ModelsLayout(Widget):
     self.lagd_toggle.action_item.set_state(live_delay)
     self.chestnut_gps_hold_toggle.action_item.set_state(ui_state.params.get_bool("ChestnutGpsHold"))
     self.chestnut_gps_hold_toggle.set_visible(ui_state.chestnut_present)
+    self.launch_gain_big.set_visible(ui_state.chestnut_present)
+    for ctrl, key in ((self.launch_gain_big, "LaunchGainBig"), (self.launch_gain_small, "LaunchGainSmall")):
+      ctrl.action_item.set_value(int(round(ui_state.params.get(key, return_default=True) * 100)))  # pick up sunnylink changes
 
     blendful_allowed = ui_state.active_runner_tinygrad
     if blendful_allowed:
