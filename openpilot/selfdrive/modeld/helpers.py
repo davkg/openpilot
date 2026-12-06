@@ -35,7 +35,10 @@ def chestnut_usb_visible() -> bool:
   # tinygrad caches its USB scan for the life of the process, and modeld_v2 already scanned at startup (importing
   # tinygrad.nn.onnx picks a default device, which probes AMD over USB). With the boot GPS hold the chestnut was
   # unpowered then, so the cached scan is empty and the load fails "AMD:0 does not exist". Rescan once it's here.
+  # Since AGNOS 20 the libusb context no longer picks up a device that appears after it was made, so rescan on a new one.
+  # The old one isn't exited: the startup scan can hold device refs on it.
   from tinygrad.runtime.support.usb import USB3
+  USB3.ctx.cache_clear()
   USB3.list_devices.cache_clear()
   return any(USB3.list_devices(*usb_id) for usb_id in CHESTNUT_USB_IDS)
 

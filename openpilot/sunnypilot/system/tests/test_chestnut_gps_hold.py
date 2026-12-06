@@ -1,4 +1,5 @@
 import importlib.util
+import inspect
 import os
 import re
 from pathlib import Path
@@ -126,9 +127,10 @@ class TestUpstreamSeams(OpenpilotTestCase):
       assert 'get_bool("ChestnutGpsHoldActive")' in src and "wait_for_chestnut()" in src, path
 
   def test_tinygrad_usb_scan_is_clearable(self):
-    # wait_for_chestnut clears this cached scan, the one the AMD USB device opens from
+    # wait_for_chestnut clears this cached scan, the one the AMD USB device opens from, and the libusb context it scans on
     from tinygrad.runtime.support.usb import USB3
-    assert hasattr(USB3.list_devices, "cache_clear")
+    assert hasattr(USB3.list_devices, "cache_clear") and hasattr(USB3.ctx, "cache_clear")
+    assert "libusb_get_device_list)(cls.ctx()" in inspect.getsource(USB3.list_devices)
     assert "USB3.list_devices(" in Path(importlib.util.find_spec("tinygrad.runtime.ops_amd").origin).read_text()
 
   def test_qcomgpsd_runs_offroad_during_the_hold(self):
