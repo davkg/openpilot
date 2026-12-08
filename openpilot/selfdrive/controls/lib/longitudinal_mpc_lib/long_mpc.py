@@ -61,6 +61,9 @@ RADAR_RESIDUAL_DECAY_T = 2.0
 RADAR_RESIDUAL_W = np.exp(-T_IDXS / RADAR_RESIDUAL_DECAY_T)
 CLIP_MODEL_LEAD_ACCEL = 2.0
 LEAD_FALLBACK_RANGE = [2.5, 3.5]
+# fork: the car stops 4.3-5.1 m behind leads, so upstream's STOP_DISTANCE (6 m) here ignores the model's lead prediction at every launch
+LEAD_FALLBACK_STOP_BP = [2., 6.]  # m/s
+LEAD_FALLBACK_STOP_V = [4.5, STOP_DISTANCE]
 
 def get_jerk_factor(t_follow=1.45):
   # lower jerk cost at short gaps so they brake early enough for a 3 m/s^2 lead stop
@@ -319,7 +322,8 @@ class LongitudinalMpc:
 
       # smoothly fall back to the more pessimistic radar trajectory when radar requires hard braking
       x_obs_radar = radar_xv[0, 0] + get_stopped_equivalence_factor(radar_xv[0, 1], brake=max(-ACCEL_MIN, -a_lead))
-      d_hi, d_lo = (STOP_DISTANCE + get_stopped_equivalence_factor(v_ego, brake=a) for a in LEAD_FALLBACK_RANGE)
+      fallback_stop = np.interp(v_ego, LEAD_FALLBACK_STOP_BP, LEAD_FALLBACK_STOP_V)
+      d_hi, d_lo = (fallback_stop + get_stopped_equivalence_factor(v_ego, brake=a) for a in LEAD_FALLBACK_RANGE)
       w = np.interp(x_obs_radar, [d_lo, d_hi + 0.5], [1.0, 0.0])
 
       x_obs_fused_comfort = lead_xv[:, 0] + get_stopped_equivalence_factor(lead_xv[:, 1])
