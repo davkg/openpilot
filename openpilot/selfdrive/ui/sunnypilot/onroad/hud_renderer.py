@@ -17,6 +17,7 @@ from openpilot.selfdrive.ui.sunnypilot.onroad.turn_signal import TurnSignalContr
 from openpilot.selfdrive.ui.sunnypilot.onroad.circular_alerts import CircularAlertsRenderer
 from openpilot.selfdrive.ui.sunnypilot.onroad.compass import CompassRenderer
 from openpilot.selfdrive.ui.sunnypilot.onroad.follow_distance_indicator import FollowDistanceRenderer
+from openpilot.selfdrive.ui.sunnypilot.onroad.speed_nudge_indicator import SpeedNudgeRenderer
 from openpilot.selfdrive.ui.sunnypilot.onroad.speed_renderer import SpeedRenderer
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.selfdrive.ui.onroad.hud_renderer import HudRenderer, UI_CONFIG, FONT_SIZES, COLORS, CRUISE_DISABLED_CHAR
@@ -39,6 +40,7 @@ class HudRendererSP(HudRenderer):
     self.turn_signal_controller = TurnSignalController()
     self.circular_alerts_renderer = CircularAlertsRenderer()
     self.follow_distance_renderer = FollowDistanceRenderer()
+    self.speed_nudge_renderer = SpeedNudgeRenderer()
     self.speed_renderer = SpeedRenderer()
     self._compass = CompassRenderer()
     self._torque_bar = TorqueBar(scale=3.0, always=True)
@@ -65,6 +67,7 @@ class HudRendererSP(HudRenderer):
     self.turn_signal_controller.update()
     self.circular_alerts_renderer.update()
     self.follow_distance_renderer.update()
+    self.speed_nudge_renderer.update()
     self.speed_renderer.update()
 
   def _get_icbm_status(self):
@@ -108,18 +111,10 @@ class HudRendererSP(HudRenderer):
         elif ui_state.status == UIStatus.OVERRIDE:
           max_color = COLORS.OVERRIDE
 
-    # a RES+/SET- speed nudge in flight replaces "MAX" with the speed still to go, e.g. "+2"
-    nudge = long_plan_sp.speedNudge
-    nudge_text = ""
-    if nudge.active and ui_state.sm['carControl'].longActive:
-      to_go = (nudge.vTarget - ui_state.sm['carState'].vEgo) * self.speed_conv
-      nudge_text = f"{'+' if to_go > 0 else '-'}{max(1, round(abs(to_go)))}"
-    big_label = self.show_icbm_status or bool(nudge_text)
+    max_str_size = 60 if self.show_icbm_status else 40
+    max_str_y = 15 if self.show_icbm_status else 27
 
-    max_str_size = 60 if big_label else 40
-    max_str_y = 15 if big_label else 27
-
-    max_text = nudge_text or (str(round(self.speed_cluster)) if self.show_icbm_status else tr("MAX"))
+    max_text = str(round(self.speed_cluster)) if self.show_icbm_status else tr("MAX")
     max_text_width = measure_text_cached(self._font_semi_bold, max_text, max_str_size).x
     rl.draw_text_ex(
       self._font_semi_bold,
@@ -155,6 +150,7 @@ class HudRendererSP(HudRenderer):
       self._torque_bar.render(torque_rect)
 
     self.follow_distance_renderer.render(rect)
+    self.speed_nudge_renderer.render(rect)
 
     self.developer_ui.render(rect)
     self.road_name_renderer.render(rect)
