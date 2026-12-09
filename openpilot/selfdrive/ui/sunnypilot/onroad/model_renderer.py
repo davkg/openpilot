@@ -60,15 +60,14 @@ class ModelRendererSP:
       FirstOrderFilter(0.0, 0.15, 1 / gui_app.target_fps) for _ in range(NUM_OBJECT_SLOTS)
     ]
     self._camera_marker_font: rl.Font = gui_app.font(FontWeight.MEDIUM)
-    self._width_filter = FirstOrderFilter(0.9, 0.1, 1 / gui_app.target_fps)
 
   @property
   def _lateral_active(self) -> bool:
     return UIStateSP.lateral_active(ui_state)
 
   def _get_path_half_width(self) -> float:
-    target = 0.9 if self._lateral_active else 0.40
-    return self._width_filter.update(target)
+    # always stock width: the narrow path when lateral is inactive is only useful with MADS
+    return 0.9
 
   def render_camera_object_markers(self, sm) -> None:
     if not getattr(ui_state, 'adjacent_vehicle_markers', False):
