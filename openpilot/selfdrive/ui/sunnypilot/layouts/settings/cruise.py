@@ -30,6 +30,12 @@ ACC_NOLONG_DESCRIPTION = tr_noop("This feature can only be used with sunnypilot 
 ACC_PCMCRUISE_DISABLED_DESCRIPTION = tr_noop("This feature is not supported on this platform due to vehicle limitations.")
 ONROAD_ONLY_DESCRIPTION = tr_noop("Start the vehicle to check vehicle compatibility.")
 
+BOOST_TIERS = (("Aggressive", tr_noop("1 Bar")), ("Standard", tr_noop("2 Bars")), ("Relaxed", tr_noop("3-4 Bars")))
+BOOST_BIAS_DESC = tr_noop("Extra acceleration (m/s^2) added on top of the model's while the road ahead is clear, at this follow distance. " +
+                          "It drops at once when the model plans to slow down. 0.00 is off.")
+BOOST_GAIN_DESC = tr_noop("Scales up the model's acceleration while the road ahead is clear, at this follow distance. " +
+                          "Braking is unchanged. 0% is off.")
+
 
 class CruiseLayout(Widget):
   def __init__(self):
@@ -64,6 +70,15 @@ class CruiseLayout(Widget):
                      "Speeding up gives way to slowdowns, curves and lane changes, and never goes past your set speed or follow distance."),
       param="SpeedNudge")
 
+    self.accel_boost_items = []
+    for name, bars in BOOST_TIERS:
+      self.accel_boost_items += [
+        (option_item_sp(lambda bars=bars: tr("Accel Boost Bias - ") + tr(bars), f"AccelBoostBias{name}", 0, 50, tr(BOOST_BIAS_DESC), 5,
+                        use_float_scaling=True, label_callback=lambda v: f"{v / 100:.2f}"), f"AccelBoostBias{name}"),
+        (option_item_sp(lambda bars=bars: tr("Accel Boost Gain - ") + tr(bars), f"AccelBoostGain{name}", 0, 40, tr(BOOST_GAIN_DESC), 5,
+                        use_float_scaling=True, label_callback=lambda v: f"{v}%"), f"AccelBoostGain{name}"),
+      ]
+
     self.custom_acc_toggle = toggle_item_sp(
       title=tr("Custom ACC Speed Increments"),
       description="",
@@ -94,6 +109,7 @@ class CruiseLayout(Widget):
       self.scc_v_toggle,
       self.scc_m_toggle,
       self.speed_nudge_toggle,
+      *(item for item, _ in self.accel_boost_items),
       self.custom_acc_toggle,
       self.custom_acc_short_increment,
       self.custom_acc_long_increment,
@@ -163,6 +179,9 @@ class CruiseLayout(Widget):
       self.icbm_toggle.action_item.set_enabled(False)
       self.speed_nudge_toggle.action_item.set_enabled(False)
       self.icbm_toggle.set_description(tr(ONROAD_ONLY_DESCRIPTION))
+
+    for item, key in self.accel_boost_items:
+      item.action_item.set_value(int(round(ui_state.params.get(key, return_default=True) * 100)))  # pick up sunnylink changes
 
     show_custom_acc_desc = False
 

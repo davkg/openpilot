@@ -988,6 +988,71 @@
           ]
         },
         {
+          "id": "accel_boost",
+          "title": "Accel Boost",
+          "description": "Extra acceleration on top of the model's while the road ahead is clear, per follow distance. Bias adds a fixed m/s\u00b2, gain scales the model's acceleration (0.10 = +10%). Braking is unchanged. 0 is off.",
+          "enablement": [
+            {
+              "type": "capability",
+              "field": "has_longitudinal_control",
+              "equals": true
+            }
+          ],
+          "items": [
+            {
+              "key": "AccelBoostBiasAggressive",
+              "widget": "option",
+              "title": "Bias - 1 Bar",
+              "min": 0.0,
+              "max": 0.5,
+              "step": 0.05,
+              "unit": "m/s\u00b2"
+            },
+            {
+              "key": "AccelBoostGainAggressive",
+              "widget": "option",
+              "title": "Gain - 1 Bar",
+              "min": 0.0,
+              "max": 0.4,
+              "step": 0.05
+            },
+            {
+              "key": "AccelBoostBiasStandard",
+              "widget": "option",
+              "title": "Bias - 2 Bars",
+              "min": 0.0,
+              "max": 0.5,
+              "step": 0.05,
+              "unit": "m/s\u00b2"
+            },
+            {
+              "key": "AccelBoostGainStandard",
+              "widget": "option",
+              "title": "Gain - 2 Bars",
+              "min": 0.0,
+              "max": 0.4,
+              "step": 0.05
+            },
+            {
+              "key": "AccelBoostBiasRelaxed",
+              "widget": "option",
+              "title": "Bias - 3-4 Bars",
+              "min": 0.0,
+              "max": 0.5,
+              "step": 0.05,
+              "unit": "m/s\u00b2"
+            },
+            {
+              "key": "AccelBoostGainRelaxed",
+              "widget": "option",
+              "title": "Gain - 3-4 Bars",
+              "min": 0.0,
+              "max": 0.4,
+              "step": 0.05
+            }
+          ]
+        },
+        {
           "id": "launch_boost",
           "title": "Launch Boost",
           "description": "Scale up the model's acceleration when pulling away, fading out between 22 and 36 mph (36-58 km/h). Braking and stopping are unchanged, and the follow distance still limits it. 1.00x is stock.",

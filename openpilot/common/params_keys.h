@@ -254,6 +254,12 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"LongFollowTime", {PERSISTENT | BACKUP, FLOAT, "1.2"}},  // s, stepped by the distance/LKAS buttons
     {"LaunchGainBig", {PERSISTENT | BACKUP, FLOAT, "1.25"}},  // multiplier on the big model's launch accel, see launch_gain.py
     {"LaunchGainSmall", {PERSISTENT | BACKUP, FLOAT, "1.0"}},  // same, for the small model
+    {"AccelBoostBiasAggressive", {PERSISTENT | BACKUP, FLOAT, "0.3"}},  // m/s^2, accel boost per follow-time tier, see accel_boost_params.py
+    {"AccelBoostGainAggressive", {PERSISTENT | BACKUP, FLOAT, "0.2"}},  // fraction of the model's accel
+    {"AccelBoostBiasStandard", {PERSISTENT | BACKUP, FLOAT, "0.15"}},
+    {"AccelBoostGainStandard", {PERSISTENT | BACKUP, FLOAT, "0.1"}},
+    {"AccelBoostBiasRelaxed", {PERSISTENT | BACKUP, FLOAT, "0.0"}},
+    {"AccelBoostGainRelaxed", {PERSISTENT | BACKUP, FLOAT, "0.0"}},
     {"SpeedNudge", {PERSISTENT | BACKUP, BOOL, "1"}},  // RES+/SET- short tap nudges the driving speed instead of the set speed
     {"BlindSpot", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"AdjacentVehicleMarkers", {PERSISTENT | BACKUP, BOOL, "0"}},
