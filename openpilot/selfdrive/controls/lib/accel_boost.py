@@ -12,9 +12,9 @@ def get_accel_boost(personality=log.LongitudinalPersonality.standard):
   if personality==log.LongitudinalPersonality.relaxed:
     return 0.0, 0.0
   elif personality==log.LongitudinalPersonality.standard:
-    return 0.15, 0.1
+    return 0.0, 0.0  # fork: off, to A/B surge around 30 mph against aggressive
   elif personality==log.LongitudinalPersonality.aggressive:
-    return 0.15, 0.1  # fork: same as standard
+    return 0.15, 0.1  # fork: upstream's standard values
   else:
     raise NotImplementedError("Longitudinal personality not supported")
 
