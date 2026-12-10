@@ -106,7 +106,7 @@ class TestBlendful(OpenpilotTestCase):
   def test_fades_below_min_speed(self):
     drive(self.bf, 5.0, v=10.0, center=0.5)
     start = self.bf.curvature
-    out = np.array([self.bf.update(frame(center=0.5), 4.0, True, 0.0) for _ in range(100)])
+    out = np.array([self.bf.update(frame(center=0.5), 0.5, True, 0.0) for _ in range(100)])
     assert self.bf.trust == 0.0
     assert abs(out[0]) < abs(start)
     assert abs(out[-1]) < 1e-6
