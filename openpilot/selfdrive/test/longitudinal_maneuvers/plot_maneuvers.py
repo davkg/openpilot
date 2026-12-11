@@ -29,7 +29,7 @@ from matplotlib.ticker import FuncFormatter
 
 import openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc as _long_mpc_mod
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import (
-  COMFORT_BRAKE, get_STOP_DISTANCE,
+  COMFORT_BRAKE, STOP_DISTANCE,
 )
 from openpilot.selfdrive.test.longitudinal_maneuvers.maneuver import Maneuver
 
@@ -391,7 +391,7 @@ def plot_maneuver(m, d, out_dir='.', label=''):
 
   jerk = np.gradient(a, t)
   tf = np.full(len(v_ego), m.follow_time)
-  stop = get_STOP_DISTANCE(m.follow_time)
+  stop = STOP_DISTANCE
   desired_gap = tf * v_lead + stop
   headway = np.where(v_ego > 1.0, d_rel / np.maximum(v_ego, 1e-3), np.nan)
 

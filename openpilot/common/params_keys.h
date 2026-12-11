@@ -260,6 +260,9 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"AccelBoostGainStandard", {PERSISTENT | BACKUP, FLOAT, "0.1"}},
     {"AccelBoostBiasRelaxed", {PERSISTENT | BACKUP, FLOAT, "0.0"}},
     {"AccelBoostGainRelaxed", {PERSISTENT | BACKUP, FLOAT, "0.0"}},
+    {"StopDistanceAggressive", {PERSISTENT | BACKUP, FLOAT, "6.0"}},  // m, MPC gap to a stopped lead per follow-time tier, see stop_distance_params.py
+    {"StopDistanceStandard", {PERSISTENT | BACKUP, FLOAT, "6.0"}},
+    {"StopDistanceRelaxed", {PERSISTENT | BACKUP, FLOAT, "6.0"}},
     {"SpeedNudge", {PERSISTENT | BACKUP, BOOL, "1"}},  // RES+/SET- short tap nudges the driving speed instead of the set speed
     {"BlindSpot", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"AdjacentVehicleMarkers", {PERSISTENT | BACKUP, BOOL, "0"}},

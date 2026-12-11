@@ -285,6 +285,34 @@ sections:
     min: 0.0
     max: 0.4
     step: 0.05
+- id: stop_distance
+  title: Stop Distance
+  description: Gap openpilot aims to leave behind a stopped car, per follow distance. Retune after changing driving
+    models, which can stop closer or farther on their own.
+  enablement:
+  - $ref: '#/macros/longitudinal'
+  items:
+  - key: StopDistanceAggressive
+    widget: option
+    title: 1 Bar
+    min: 4.0
+    max: 8.0
+    step: 0.1
+    unit: m
+  - key: StopDistanceStandard
+    widget: option
+    title: 2 Bars
+    min: 4.0
+    max: 8.0
+    step: 0.1
+    unit: m
+  - key: StopDistanceRelaxed
+    widget: option
+    title: 3-4 Bars
+    min: 4.0
+    max: 8.0
+    step: 0.1
+    unit: m
 - id: launch_boost
   title: Launch Boost
   description: Scale up the model's acceleration when pulling away, fading out between 22 and 36 mph (36-58 km/h). Braking

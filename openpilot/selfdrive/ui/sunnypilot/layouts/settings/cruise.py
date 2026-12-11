@@ -35,6 +35,8 @@ BOOST_BIAS_DESC = tr_noop("Extra acceleration (m/s^2) added on top of the model'
                           "It drops at once when the model plans to slow down. 0.00 is off.")
 BOOST_GAIN_DESC = tr_noop("Scales up the model's acceleration while the road ahead is clear, at this follow distance. " +
                           "Braking is unchanged. 0% is off.")
+STOP_DISTANCE_DESC = tr_noop("Gap (m) openpilot aims to leave behind a stopped car, at this follow distance. " +
+                             "Retune after changing driving models: the model can stop closer or farther on its own.")
 
 
 class CruiseLayout(Widget):
@@ -79,6 +81,12 @@ class CruiseLayout(Widget):
                         use_float_scaling=True, label_callback=lambda v: f"{v}%"), f"AccelBoostGain{name}"),
       ]
 
+    self.stop_distance_items = [
+      (option_item_sp(lambda bars=bars: tr("Stop Distance - ") + tr(bars), f"StopDistance{name}", 400, 800, tr(STOP_DISTANCE_DESC), 10,
+                      use_float_scaling=True, label_callback=lambda v: f"{v / 100:.1f} m"), f"StopDistance{name}")
+      for name, bars in BOOST_TIERS
+    ]
+
     self.custom_acc_toggle = toggle_item_sp(
       title=tr("Custom ACC Speed Increments"),
       description="",
@@ -110,6 +118,7 @@ class CruiseLayout(Widget):
       self.scc_m_toggle,
       self.speed_nudge_toggle,
       *(item for item, _ in self.accel_boost_items),
+      *(item for item, _ in self.stop_distance_items),
       self.custom_acc_toggle,
       self.custom_acc_short_increment,
       self.custom_acc_long_increment,
@@ -180,7 +189,7 @@ class CruiseLayout(Widget):
       self.speed_nudge_toggle.action_item.set_enabled(False)
       self.icbm_toggle.set_description(tr(ONROAD_ONLY_DESCRIPTION))
 
-    for item, key in self.accel_boost_items:
+    for item, key in self.accel_boost_items + self.stop_distance_items:
       item.action_item.set_value(int(round(ui_state.params.get(key, return_default=True) * 100)))  # pick up sunnylink changes
 
     show_custom_acc_desc = False

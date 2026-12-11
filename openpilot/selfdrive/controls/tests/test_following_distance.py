@@ -3,16 +3,14 @@ from openpilot.common.test import OpenpilotTestCase
 from openpilot.common.parameterized import parameterized_class
 
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import (
-  get_safe_obstacle_distance, get_stopped_equivalence_factor, get_STOP_DISTANCE,
+  get_safe_obstacle_distance, get_stopped_equivalence_factor,
 )
 from openpilot.sunnypilot.selfdrive.controls.lib.follow_time import MIN_FOLLOW_TIME, DEFAULT_FOLLOW_TIME, MAX_FOLLOW_TIME
 from openpilot.selfdrive.test.longitudinal_maneuvers.maneuver import Maneuver
 
 
-def desired_follow_distance(v_ego, v_lead, t_follow=DEFAULT_FOLLOW_TIME, stop_distance=None):
-  if stop_distance is None:
-    stop_distance = get_STOP_DISTANCE(t_follow)
-  return get_safe_obstacle_distance(v_ego, t_follow, stop_distance) - get_stopped_equivalence_factor(v_lead)
+def desired_follow_distance(v_ego, v_lead, t_follow=DEFAULT_FOLLOW_TIME):
+  return get_safe_obstacle_distance(v_ego, t_follow) - get_stopped_equivalence_factor(v_lead)
 
 def run_following_distance_simulation(v_lead, t_end=100.0, follow_time=DEFAULT_FOLLOW_TIME):
   man = Maneuver(

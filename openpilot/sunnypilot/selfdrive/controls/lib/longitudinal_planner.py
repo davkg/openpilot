@@ -10,14 +10,13 @@ from opendbc.car import structs
 from openpilot.common.constants import CV
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
-from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import (
-  get_STOP_DISTANCE, get_safe_obstacle_distance, get_stopped_equivalence_factor,
-)
+from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import get_safe_obstacle_distance, get_stopped_equivalence_factor
 from openpilot.sunnypilot.selfdrive.controls.lib.follow_time import get_follow_time
 from openpilot.sunnypilot.selfdrive.controls.lib.launch_gain import LaunchGain
 from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper
 from openpilot.sunnypilot.selfdrive.controls.lib.smart_cruise_control.smart_cruise_control import SmartCruiseControl
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_nudge import SpeedNudge
+from openpilot.sunnypilot.selfdrive.controls.lib.stop_distance_params import StopDistanceParams
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_assist import SpeedLimitAssist
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_resolver import SpeedLimitResolver
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
@@ -49,6 +48,8 @@ class LongitudinalPlannerSP:
     self.e2e_alerts_helper = E2EAlertsHelper()
     self.speed_nudge = SpeedNudge()
     self.launch_gain = LaunchGain()
+    self.stop_distance_params = StopDistanceParams()
+    self.stop_distance = self.stop_distance_params.value
     self.openpilot_longitudinal = CP.openpilotLongitudinalControl
 
     self.output_v_target = 0.
@@ -96,6 +97,7 @@ class LongitudinalPlannerSP:
 
     self.events_sp.clear()
     self.e2e_alerts_helper.update(sm, self.events_sp)
+    self.stop_distance = self.stop_distance_params.get(sm['selfdriveStateSP'])
 
   def publish_longitudinal_plan_sp(self, sm: messaging.SubMaster, pm: messaging.PubMaster) -> None:
     plan_sp_send = messaging.new_message('longitudinalPlanSP')
@@ -112,8 +114,7 @@ class LongitudinalPlannerSP:
     lead_one = sm['radarState'].leadOne
     v_ego = self.mpc.x0[1]
     t_follow = get_follow_time(sm['selfdriveStateSP'])
-    stop_distance = get_STOP_DISTANCE(t_follow)
-    desired_dist = get_safe_obstacle_distance(v_ego, t_follow, stop_distance)
+    desired_dist = get_safe_obstacle_distance(v_ego, t_follow, self.stop_distance)
     if lead_one.present:
       desired_dist -= get_stopped_equivalence_factor(lead_one.vLead)
     longitudinalPlanSP.desiredFollowDistance = float(desired_dist)
