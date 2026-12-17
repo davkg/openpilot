@@ -1,4 +1,4 @@
-"""The GPU stage as the build compiled it (compile_tables.py, compile_stage.py; built next to modeld's warps)."""
+"""The GPU stage as the build compiled it (compile_reproject_tables.py, compile_reproject_stage.py; built next to modeld's warps)."""
 
 import pickle
 

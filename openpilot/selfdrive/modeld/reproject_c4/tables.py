@@ -1,4 +1,4 @@
-"""The gather tables that map every comma 4 output byte to a 3X source byte. The device builds them on the GPU (compile_tables.py);
+"""The gather tables that map every comma 4 output byte to a 3X source byte. The device builds them on the GPU (compile_reproject_tables.py);
 build_tables is the same in numpy, the reference the compiled program is checked against."""
 import numpy as np
 

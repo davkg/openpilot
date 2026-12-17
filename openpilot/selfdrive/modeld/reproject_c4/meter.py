@@ -65,7 +65,7 @@ class SeamMeter:
   the same frame."""
   KNOTS = (16.0, 50.0, 100.0, 150.0, 200.0, 237.0)  # the last at camerad's top: clipped wide pixels get their own value
   # [curve at KNOTS, multiplicative field, additive field, saturation at KNOTS, U/V offset, U/V x gradient, U/V y gradient,
-  #  field bounds x_lo, x_hi, y_lo, y_hi]: the stage's parameters (compile_stage.py)
+  #  field bounds x_lo, x_hi, y_lo, y_hi]: the stage's parameters (compile_reproject_stage.py)
   IDENTITY = np.array([*KNOTS] + [0] * 10 + [1] * len(KNOTS) + [0] * 6 + [-1, 1, -1, 1], np.float32)
   N_LUMA, N_CHROMA = len(KNOTS) + 10, len(KNOTS) + 6
   CLIP = 235  # camerad's luma tops out at 237: a wide pixel at or above this is clipped
