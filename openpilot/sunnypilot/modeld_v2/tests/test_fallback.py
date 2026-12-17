@@ -61,7 +61,7 @@ class TestZeroNonfinite(OpenpilotTestCase):
   def test_zeroes_in_place(self):
     import numpy as np
     from tinygrad.tensor import Tensor
-    from openpilot.sunnypilot.modeld_v2.model_adapters import input_view, zero_nonfinite
+    from openpilot.sunnypilot.modeld_v2.model_adapters import zero_nonfinite
 
     feat = np.arange(12, dtype=np.float32).reshape(3, 4)
     feat[2, 1], feat[0, 3] = np.nan, np.inf
@@ -70,14 +70,13 @@ class TestZeroNonfinite(OpenpilotTestCase):
       'clean_q': Tensor(np.ones((2, 2), dtype=np.float32), device='CPU').contiguous().realize(),
       'img_q': Tensor(np.full(4, 255, dtype=np.uint8), device='CPU').contiguous().realize(),
     }
-    # the jit reads the state through views of the same buffer, so the fix must land in that buffer
-    alias = input_view(queues['feat_q']._buffer(), (3, 4), queues['feat_q'].dtype, 0)
+    buf = queues['feat_q']._buffer()
 
     assert zero_nonfinite(queues) == ['feat_q']
     expected = feat.copy()
     expected[[0, 2]] = 0  # whole slots: an overflowed slot's finite values are suspect too
-    np.testing.assert_array_equal(alias.numpy(), expected)
     np.testing.assert_array_equal(queues['feat_q'].numpy(), expected)
+    assert queues['feat_q']._buffer() is buf  # written in place, the jit keeps reading the same buffer
     assert zero_nonfinite(queues) == []
 
 

@@ -28,8 +28,8 @@ DESCRIPTIONS = {
     " for cars that blend ACC accel with driver pedal."
   ),
   "LongitudinalPersonality": tr_noop(
-    "In aggressive mode, sunnypilot will follow lead cars closer and more confidently accelerate towards the max speed. " +
-    "Relaxed lets the driving model decide your speed, regardless of max speed. Relaxed is recommended. " +
+    "Standard is recommended. Aggressive follows closer, with firmer gas and braking. " +
+    "Relaxed follows at the same distance as Standard, with gentler acceleration. " +
     "On supported cars, you can cycle through these personalities with your steering wheel distance button."
   ),
   "IsLdwEnabled": tr_noop(
