@@ -10,6 +10,7 @@ from openpilot.system.manager.process import PythonProcess, NativeProcess, Daemo
 from openpilot.common.hardware.hw import Paths
 
 from openpilot.sunnypilot.mapd.mapd_manager import MAPD_PATH
+from openpilot.sunnypilot.navd.minimapd import MINIMAP_PATH
 
 from openpilot.sunnypilot.models.helpers import get_active_model_runner, reproject_active
 from openpilot.sunnypilot.sunnylink.utils import sunnylink_need_register, sunnylink_ready, use_sunnylink_uploader
@@ -101,6 +102,9 @@ def is_stock_model(started, params, CP: car.CarParams) -> bool:
 def mapd_ready(started: bool, params: Params, CP: car.CarParams) -> bool:
   return bool(os.path.exists(Paths.mapd_root()))
 
+def minimap(started: bool, params: Params, CP: car.CarParams) -> bool:
+  return started and os.path.exists(MINIMAP_PATH)
+
 def uploader_ready(started: bool, params: Params, CP: car.CarParams) -> bool:
   if not params.get_bool("OnroadUploads"):
     return only_offroad(started, params, CP)
@@ -190,6 +194,7 @@ procs += [
   PythonProcess("mapd_manager", "openpilot.sunnypilot.mapd.mapd_manager", always_run),
 
   PythonProcess("gps_fuser", "openpilot.sunnypilot.selfdrive.locationd.gps_fuser", only_onroad),
+  PythonProcess("minimapd", "openpilot.sunnypilot.navd.minimapd", minimap),
 ]
 
 if os.path.exists("../../sunnypilot/sunnylink/uploader.py"):
