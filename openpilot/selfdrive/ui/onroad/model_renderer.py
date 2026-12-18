@@ -10,6 +10,7 @@ from openpilot.system.ui.lib.polygon import draw_polygon, Gradient
 from openpilot.system.ui.widgets import Widget
 
 from openpilot.selfdrive.ui.sunnypilot.onroad.model_renderer import ChevronMetrics, ModelRendererSP
+from openpilot.selfdrive.ui.sunnypilot.onroad.lead_bar import LeadBarRenderer
 
 CLIP_MARGIN = 500
 MIN_DRAW_DISTANCE = 10.0
@@ -37,7 +38,7 @@ class LeadVehicle:
   fill_alpha: int = 0
 
 
-class ModelRenderer(Widget, ChevronMetrics, ModelRendererSP):
+class ModelRenderer(Widget, ChevronMetrics, ModelRendererSP, LeadBarRenderer):
   LANE_LINE_WIDTHS = (0.025, 0.025, 0.025, 0.025)
   ROAD_EDGE_WIDTH = 0.025
 
@@ -45,6 +46,7 @@ class ModelRenderer(Widget, ChevronMetrics, ModelRendererSP):
     Widget.__init__(self)
     ChevronMetrics.__init__(self)
     ModelRendererSP.__init__(self)
+    LeadBarRenderer.__init__(self)
     self._lane_line_probs = np.zeros(4, dtype=np.float32)
     self._road_edge_stds = np.zeros(2, dtype=np.float32)
     self._lead_vehicles = [LeadVehicle(), LeadVehicle()]
@@ -133,9 +135,9 @@ class ModelRenderer(Widget, ChevronMetrics, ModelRendererSP):
     self._draw_path()
     self.blendful.draw(self._rect)
 
+    # fork: the mici lead bar in place of the chevron
+    self.render_lead_bars(sm, render_lead_indicator)
     if render_lead_indicator and radar_state:
-      self._update_lead_chevrons()
-      self._draw_lead_indicator()
       self.chevron_metrics.draw_lead_status(sm, radar_state, self._rect, self._lead_vehicles)
 
     # Camera-bus object markers
