@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from openpilot.selfdrive.navigation.tests.test_navigation import make_archive
-from openpilot.sunnypilot.navd.minimapd import SIZE, Heading, Minimap
+from openpilot.sunnypilot.navd.minimapd import SIZE, Heading, Minimap, map_position
 
 MID = SIZE // 2
 
@@ -47,8 +47,8 @@ if __name__ == '__main__':
   unittest.main()
 
 
-def fix(speed, bearing):
-  return SimpleNamespace(hasFix=True, speed=speed, bearingDeg=bearing)
+def fix(speed, bearing, has_fix=True, accuracy=40.0):
+  return SimpleNamespace(hasFix=has_fix, speed=speed, bearingDeg=bearing, bearingAccuracyDeg=accuracy)
 
 
 def course(heading):
@@ -67,6 +67,10 @@ class TestHeading(unittest.TestCase):
     self.assertEqual(heading.get(), 90.0)
     heading.update_raw(3.0, fix(0.0, 270.0))  # stopped: hold
     self.assertEqual(heading.get(), 90.0)
+    heading.update_raw(4.0, fix(10.0, 180.0, has_fix=False, accuracy=96.0))  # like the compass, no fix still has a course
+    self.assertEqual(heading.get(), 180.0)
+    heading.update_raw(5.0, fix(10.0, 0.0, has_fix=False, accuracy=180.0))  # qcom's no-heading value
+    self.assertEqual(heading.get(), 180.0)
 
   def test_fused_turns_between_fixes(self):
     heading = Heading(latency=0.5)
@@ -79,3 +83,15 @@ class TestHeading(unittest.TestCase):
     self.assertAlmostEqual(course(heading), 10.0)
     heading.update_fused(2.5, 200.0)  # a new fused session doesn't jump the map
     self.assertAlmostEqual(course(heading), 10.0)
+
+
+class TestMapPosition(unittest.TestCase):
+  def test_sources(self):
+    sp = SimpleNamespace(hasFix=True, latitude=1.0, longitude=2.0)
+    raw = (10.0, 3.0, 4.0)
+    self.assertEqual(map_position(sp, True, raw, 10.5), (1.0, 2.0))  # fused or passed-through fix first
+    self.assertEqual(map_position(sp, False, raw, 10.5), (3.0, 4.0))  # fuser not publishing: raw coordinates
+    no_fix = SimpleNamespace(hasFix=False, latitude=0.0, longitude=0.0)
+    self.assertEqual(map_position(no_fix, True, raw, 10.5), (3.0, 4.0))  # raw coordinates without a fix still count
+    self.assertIsNone(map_position(no_fix, True, raw, 13.0))  # stale
+    self.assertIsNone(map_position(no_fix, True, None, 10.5))

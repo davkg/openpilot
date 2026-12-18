@@ -34,6 +34,8 @@ CENTER = np.array([SIZE / 2, SIZE / 2])
 RETRY_SECONDS = 10
 BEARING_SCALE = 100  # frame_id = bearing in hundredths of a degree
 MIN_BEARING_SPEED = 5.0  # m/s; above this the raw GPS course was within 3.7 deg of the track (median, route 232)
+NO_HEADING = 180.0  # qcom's bearingAccuracyDeg without a heading
+RAW_TIMEOUT = 2.0  # s
 
 
 class LocalTiles:
@@ -71,7 +73,8 @@ class Heading:
   """Raw GPS course as the absolute heading, turned between fixes by the fused heading's (gyro) change since that fix.
 
   The fused heading alone drifts on qcom GPS: it only takes bearings reported under 10 deg, which qcom rarely reports, so
-  it runs on the gyro alone. Without a fused heading the last raw course holds.
+  it runs on the gyro alone. Without a fused heading the last raw course holds. Like the compass, courses from messages
+  without a fix count too: qcom keeps extrapolating position and course after losing the fix.
   """
   def __init__(self, latency: float):
     self.latency = latency
@@ -87,7 +90,7 @@ class Heading:
       self.fused.append((t, heading))
 
   def update_raw(self, t: float, gps):
-    if gps.hasFix and gps.speed > MIN_BEARING_SPEED:
+    if gps.speed > MIN_BEARING_SPEED and gps.bearingAccuracyDeg != NO_HEADING:
       then = t - self.latency
       self.anchor = (gps.bearingDeg, next((h for ht, h in reversed(self.fused) if ht <= then), None))
 
@@ -98,6 +101,16 @@ class Heading:
 
   def get(self) -> float | None:
     return None if self.anchor is None else self._turned(*self.anchor)
+
+
+def map_position(sp, sp_fresh: bool, raw: tuple[float, float, float] | None, t: float) -> tuple[float, float] | None:
+  """(latitude, longitude) to center the map on: the fuser's when it has a fix, else the latest raw GPS coordinates,
+  fix or not, as long as they are fresh."""
+  if sp_fresh and sp.hasFix:
+    return sp.latitude, sp.longitude
+  if raw is not None and 0 <= t - raw[0] < RAW_TIMEOUT:
+    return raw[1], raw[2]
+  return None
 
 
 class Minimap:
@@ -147,29 +160,40 @@ def main():
   server.start_listener()
   blank = np.zeros((SIZE, SIZE), dtype=np.uint8)
   minimap, retry_at = None, 0.0
+  raw = None  # (t, latitude, longitude) of the latest raw GPS coordinates
   while True:
     sm.update(0)
-    if sm.updated[gps_service] and sm.valid[gps_service]:
-      heading.update_raw(sm.logMonoTime[gps_service] * 1e-9, sm[gps_service])
+    now = time.monotonic()  # same clock as logMonoTime
+    raw_updated = sm.updated[gps_service] and sm.valid[gps_service]
+    if raw_updated:
+      t, g = sm.logMonoTime[gps_service] * 1e-9, sm[gps_service]
+      heading.update_raw(t, g)
+      if g.latitude != 0 or g.longitude != 0:
+        raw = (t, g.latitude, g.longitude)
     if sm.updated['gpsLocationSP']:
-      gps = sm['gpsLocationSP']
-      heading.update_fused(sm.logMonoTime['gpsLocationSP'] * 1e-9, gps.bearingDeg if gps.fused else None)
+      sp = sm['gpsLocationSP']
+      heading.update_fused(sm.logMonoTime['gpsLocationSP'] * 1e-9, sp.bearingDeg if sp.fused else None)
+    # render on either source, so the map doesn't depend on gps_fuser running
+    if sm.updated['gpsLocationSP'] or raw_updated:
+      sp_fresh = sm.valid['gpsLocationSP'] and now - sm.recv_time['gpsLocationSP'] < RAW_TIMEOUT
+      position = map_position(sm['gpsLocationSP'], sp_fresh, raw, now)
       bearing = heading.get()
+      if bearing is None:
+        bearing = 0.0  # north up until the first course
       image = None
-      # position is fused when the fuser is valid, else gps_fuser passes the raw fix through
-      if sm.valid['gpsLocationSP'] and gps.hasFix and bearing is not None and time.monotonic() >= retry_at:
+      if position is not None and now >= retry_at:
         try:
           if minimap is None:
             minimap = Minimap(MINIMAP_PATH)
-          image = minimap.render(gps.longitude, gps.latitude, bearing)
+          image = minimap.render(position[1], position[0], bearing)
         except Exception:
           cloudlog.exception('minimapd.render_failed')
           if minimap is not None:
             minimap.close()
-          minimap, retry_at = None, time.monotonic() + RETRY_SECONDS
+          minimap, retry_at = None, now + RETRY_SECONDS
       # a zero timestamp marks no map, so the UI falls back to the compass; frame_id carries the map's bearing for its north badge
-      timestamp = sm.logMonoTime['gpsLocationSP'] if image is not None else 0
-      frame_id = round(bearing * BEARING_SCALE) if image is not None and bearing is not None else 0
+      frame_id = round(bearing * BEARING_SCALE) if image is not None else 0
+      timestamp = time.monotonic_ns() if image is not None else 0
       server.send(VisionStreamType.VISION_STREAM_MAP, (blank if image is None else image).tobytes(), frame_id, timestamp, time.monotonic_ns())
     rk.keep_time()
 
