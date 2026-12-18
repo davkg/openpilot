@@ -10,7 +10,7 @@ from openpilot.selfdrive.ui.onroad.hud_renderer import HudRenderer
 from openpilot.selfdrive.ui.onroad.model_renderer import ModelRenderer
 from openpilot.selfdrive.ui.onroad.cameraview import CameraView
 from openpilot.system.ui.lib.application import gui_app
-from openpilot.selfdrive.ui.onroad.constants import ONROAD_SCALE
+from openpilot.selfdrive.ui.onroad.constants import onroad_rect
 from openpilot.common.transformations.camera import DEVICE_CAMERAS, DeviceCameraConfig, view_frame_from_device_frame
 from openpilot.common.transformations.orientation import rot_from_euler
 
@@ -68,9 +68,8 @@ class AugmentedRoadView(CameraView, AugmentedRoadViewSP):
     # Update calibration before rendering
     self._update_calibration()
 
-    # Shrink the camera area into the bottom-left of rect; the HUD and alerts keep the full rect
-    scaled_h = rect.height * ONROAD_SCALE
-    scaled_rect = rl.Rectangle(rect.x, rect.y + rect.height - scaled_h, rect.width * ONROAD_SCALE, scaled_h)
+    # Shrink the camera area into the bottom-right of rect; the HUD and alerts keep the full rect
+    scaled_rect = onroad_rect(rect)
 
     # Create inner content area with border padding
     self._content_rect = rl.Rectangle(

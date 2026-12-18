@@ -11,17 +11,16 @@ from openpilot.selfdrive.ui.mici.onroad.torque_bar import TorqueBar
 from openpilot.selfdrive.ui.sunnypilot.onroad.developer_ui import DeveloperUiRenderer, DeveloperUiState, get_bottom_dev_ui_offset
 from openpilot.selfdrive.ui.sunnypilot.onroad.road_name import RoadNameRenderer
 from openpilot.selfdrive.ui.sunnypilot.onroad.rocket_fuel import RocketFuel
-from openpilot.selfdrive.ui.sunnypilot.onroad.speed_limit import SpeedLimitRenderer
 from openpilot.selfdrive.ui.sunnypilot.onroad.smart_cruise_control import SmartCruiseControlRenderer
 from openpilot.selfdrive.ui.sunnypilot.onroad.turn_signal import TurnSignalController
 from openpilot.selfdrive.ui.sunnypilot.onroad.circular_alerts import CircularAlertsRenderer
 from openpilot.selfdrive.ui.sunnypilot.onroad.follow_distance_indicator import FollowDistanceRenderer
 from openpilot.selfdrive.ui.sunnypilot.onroad.minimap import MinimapRenderer
 from openpilot.selfdrive.ui.sunnypilot.onroad.speed_nudge_indicator import SpeedNudgeRenderer
-from openpilot.selfdrive.ui.sunnypilot.onroad.speed_renderer import SpeedRenderer
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.selfdrive.ui.onroad.hud_renderer import HudRenderer, UI_CONFIG, FONT_SIZES, COLORS, CRUISE_DISABLED_CHAR
-from openpilot.selfdrive.ui.onroad.constants import ONROAD_SCALE
+from openpilot.selfdrive.ui import UI_BORDER_SIZE
+from openpilot.selfdrive.ui.onroad.constants import onroad_rect
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.lib.multilang import tr
 from openpilot.system.ui.lib.text_measure import measure_text_cached
@@ -35,13 +34,11 @@ class HudRendererSP(HudRenderer):
     self.developer_ui = DeveloperUiRenderer()
     self.road_name_renderer = RoadNameRenderer()
     self.rocket_fuel = RocketFuel()
-    self.speed_limit_renderer = SpeedLimitRenderer()
     self.smart_cruise_control_renderer = SmartCruiseControlRenderer()
     self.turn_signal_controller = TurnSignalController()
     self.circular_alerts_renderer = CircularAlertsRenderer()
     self.follow_distance_renderer = FollowDistanceRenderer()
     self.speed_nudge_renderer = SpeedNudgeRenderer()
-    self.speed_renderer = SpeedRenderer()
     self._minimap = MinimapRenderer()  # falls back to the compass
     self._torque_bar = TorqueBar(scale=3.0, always=True)
 
@@ -62,13 +59,11 @@ class HudRendererSP(HudRenderer):
 
     super()._update_state()
     self.road_name_renderer.update()
-    self.speed_limit_renderer.update()
     self.smart_cruise_control_renderer.update()
     self.turn_signal_controller.update()
     self.circular_alerts_renderer.update()
     self.follow_distance_renderer.update()
     self.speed_nudge_renderer.update()
-    self.speed_renderer.update()
 
   def _get_icbm_status(self):
     if not self.pcm_cruise_speed and ui_state.sm['carControl'].enabled:
@@ -87,10 +82,10 @@ class HudRendererSP(HudRenderer):
     self._get_icbm_status()
 
     set_speed_width = UI_CONFIG.set_speed_width_metric if ui_state.is_metric else UI_CONFIG.set_speed_width_imperial
-    # Bottom-right layout: set_speed on left, speed_limit sign on right.
-    # sign right edge = rect.right - 30.  ahead_info (170px below sign bottom) + 30px margin -> sign_bottom = rect.bottom - 200.
-    x = rect.x + rect.width - 30 - 2 * set_speed_width - 24
-    y = rect.y + rect.height - 410  # sign_top + 6 = (rect.bottom - 200 - 216) + 6
+    # the camera's top right; the band above it is behind the rear-view mirror
+    camera = onroad_rect(rect)
+    x = camera.x + camera.width - UI_BORDER_SIZE - 30 - set_speed_width
+    y = camera.y + UI_BORDER_SIZE + 30
 
     set_speed_rect = rl.Rectangle(x, y, set_speed_width, UI_CONFIG.set_speed_height)
     rl.draw_rectangle_rounded(set_speed_rect, 0.35, 10, COLORS.BLACK_TRANSLUCENT)
@@ -137,24 +132,25 @@ class HudRendererSP(HudRenderer):
     )
 
   def _draw_current_speed(self, rect: rl.Rectangle) -> None:
-    self.speed_renderer.render(rect)
+    pass  # not shown
 
   def _render(self, rect: rl.Rectangle) -> None:
     super()._render(rect)
 
     if ui_state.torque_bar:
-      # the camera area is ONROAD_SCALE of the full rect, so keep the bar over the camera
-      torque_rect = rl.Rectangle(rect.x, rect.y, rect.width * ONROAD_SCALE, rect.height)
+      # keep the bar over the camera
+      camera = onroad_rect(rect)
+      torque_rect = rl.Rectangle(camera.x, rect.y, camera.width, rect.height)
       if ui_state.developer_ui in (DeveloperUiState.BOTTOM, DeveloperUiState.BOTH):
-        torque_rect = rl.Rectangle(rect.x, rect.y, rect.width * ONROAD_SCALE, rect.height - get_bottom_dev_ui_offset())
+        torque_rect = rl.Rectangle(camera.x, rect.y, camera.width, rect.height - get_bottom_dev_ui_offset())
       self._torque_bar.render(torque_rect)
 
-    self.follow_distance_renderer.render(rect)
-    self.speed_nudge_renderer.render(rect)
+    # in the camera's bottom-left corner
+    self.follow_distance_renderer.render(onroad_rect(rect))
+    self.speed_nudge_renderer.render(onroad_rect(rect))
 
     self.developer_ui.render(rect)
     self.road_name_renderer.render(rect)
-    self.speed_limit_renderer.render(rect)
     self.smart_cruise_control_renderer.render(rect)
     self.turn_signal_controller.render(rect)
     self.circular_alerts_renderer.render(rect)

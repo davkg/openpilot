@@ -8,30 +8,28 @@ import raylib_nb as rl
 
 from openpilot.common.gps import get_gps_location_service
 from openpilot.selfdrive.ui.sunnypilot.onroad.compass import CompassRenderer
-from openpilot.selfdrive.ui.sunnypilot.onroad.follow_distance_indicator import BG_HEIGHT, CORNER_MARGIN
+from openpilot.selfdrive.ui.onroad.constants import onroad_rect
 from openpilot.selfdrive.ui.ui_state import ui_state
-from openpilot.sunnypilot.navd.minimap import MAJOR, MEDIUM, MINIMAP_PATH, SHOWN, STREET, Pose, TileRoads, to_mercator, units_to_meters
+from openpilot.sunnypilot.navd.minimap import MAJOR, MEDIUM, MINIMAP_PATH, Pose, TileRoads, to_mercator, units_to_meters
 from openpilot.sunnypilot.selfdrive.locationd.gps_fuser import GPS_LATENCY
 from openpilot.system.ui.lib.application import gui_app, FontWeight
 from openpilot.system.ui.lib.text_measure import measure_text_cached
 from openpilot.system.ui.widgets import Widget
 
-PANEL_SIZE = 360
-METERS_ACROSS = 512.0
-PX_PER_METER = PANEL_SIZE / METERS_ACROSS
-MARGIN_ABOVE_FOLLOW_BOX = 24
+METERS_TALL = 5 * 1609.344  # the panel's height
 BG_COLOR = rl.Color(0, 0, 0, 166)
-BORDER_COLOR = rl.Color(255, 255, 255, 75)
-ROAD_WIDTHS = {STREET: 3.0, MEDIUM: 5.0, MAJOR: 8.0}  # px
-ROAD_COLORS = {STREET: rl.Color(140, 140, 140, 255), MEDIUM: rl.Color(185, 185, 185, 255), MAJOR: rl.Color(235, 235, 235, 255)}
+# drawn in this order; residential streets are left out at this scale
+ROAD_WIDTHS = {MEDIUM: 3.0, MAJOR: 5.0}  # px
+ROAD_COLORS = {MEDIUM: rl.Color(175, 175, 175, 255), MAJOR: rl.Color(235, 235, 235, 255)}
 CAR_COLOR = rl.Color(70, 160, 255, 255)
 ARROW = [(0, 3), (7, 7), (0, -9), (-7, 7)]  # triangle fan around (0, 3), tip up
-ARROW_SCALE = 2.4
-ARROW_OUTLINE_SCALE = 3.1
+ARROW_SCALE = 4.8
+ARROW_OUTLINE_SCALE = 6.2
+DOT_RADIUS = 20  # the car before its first course
 NORTH_FONT_SIZE = 30
 FILE_CHECK_SECONDS = 5.0
 COURSE_SMOOTHING = 0.3  # per-frame fraction of the remaining turn to close, so a new 1 Hz course doesn't snap
-MAX_TILES = 16
+MAX_TILES = 30
 
 
 class TileLoader:
@@ -100,7 +98,7 @@ class MinimapRenderer(Widget):
     if not ui_state.received_since_started('carState'):
       return
     if not self._draw_map(rect):
-      self._compass.render(rect)
+      self._compass.render(onroad_rect(rect))  # above the follow box, in the camera's bottom-left
 
   def _draw_map(self, rect: rl.Rectangle) -> bool:
     loader = self._loader
@@ -110,28 +108,31 @@ class MinimapRenderer(Widget):
     if position is None:
       return False
 
+    # the panel fills the strip left of the camera, from the camera's top down to the bottom of the screen
+    camera = onroad_rect(rect)
+    x0, y0 = rect.x, camera.y
+    width, height = camera.x - rect.x, camera.height
+    center_x, center_y = x0 + width / 2, y0 + height / 2
+
     car = to_mercator(*position)
-    units_px = units_to_meters(position[0]) * PX_PER_METER  # px per unit of normalized mercator
+    units_px = units_to_meters(position[0]) * height / METERS_TALL  # px per unit of normalized mercator
     count = 1 << loader.zoom
     tile_px = units_px / count
+    # the tiles the panel covers, plus one around for when the car moves on
+    tx0, tx1 = math.floor(car[0] * count - width / 2 / tile_px), math.floor(car[0] * count + width / 2 / tile_px)
+    ty0, ty1 = math.floor(car[1] * count - height / 2 / tile_px), math.floor(car[1] * count + height / 2 / tile_px)
+    visible = [(x, y) for x in range(tx0, tx1 + 1) for y in range(ty0, ty1 + 1) if 0 <= y < count]
+    near = {(x % count, y) for x in range(tx0 - 1, tx1 + 2) for y in range(ty0 - 1, ty1 + 2) if 0 <= y < count}
     cx, cy = int(car[0] * count), int(car[1] * count)
-    near = {(x % count, y) for x in range(cx - 1, cx + 2) for y in range(cy - 1, cy + 2) if 0 <= y < count}
     for x, y in sorted(near, key=lambda k: (k[0] - cx) ** 2 + (k[1] - cy) ** 2):
       loader.request(x, y, tile_px)
     loader.evict(near)
     if loader.tiles.get((cx % count, cy)) is None:  # not loaded yet, or outside the map file
       return False
 
-    x0 = rect.x + CORNER_MARGIN
-    y0 = rect.y + rect.height - CORNER_MARGIN - BG_HEIGHT - MARGIN_ABOVE_FOLLOW_BOX - PANEL_SIZE
-    center_x, center_y = x0 + PANEL_SIZE / 2, y0 + PANEL_SIZE / 2
-    rl.draw_rectangle_rec(rl.Rectangle(x0, y0, PANEL_SIZE, PANEL_SIZE), BG_COLOR)
-
-    rl.begin_scissor_mode(int(x0), int(y0), PANEL_SIZE, PANEL_SIZE)
-    half = PANEL_SIZE / 2 / tile_px  # the panel's half width in tiles
-    visible = [(x, y) for x in range(math.floor(car[0] * count - half), math.floor(car[0] * count + half) + 1)
-               for y in range(math.floor(car[1] * count - half), math.floor(car[1] * count + half) + 1)]
-    for style in SHOWN:
+    rl.draw_rectangle_rec(rl.Rectangle(x0, y0, width, height), BG_COLOR)
+    rl.begin_scissor_mode(int(x0), int(y0), int(width), int(height))
+    for style in ROAD_WIDTHS:
       for x, y in visible:
         tile = loader.tiles.get((x % count, y))
         if not tile:
@@ -143,11 +144,10 @@ class MinimapRenderer(Widget):
           rl.draw_triangle_strip(chunk, len(chunk), ROAD_COLORS[style])
         rl.rl_pop_matrix()
     rl.end_scissor_mode()
-    rl.draw_rectangle_lines_ex(rl.Rectangle(x0, y0, PANEL_SIZE, PANEL_SIZE), 2, BORDER_COLOR)
 
     if self._course is None:
-      rl.draw_circle(int(center_x), int(center_y), 14, rl.BLACK)
-      rl.draw_circle(int(center_x), int(center_y), 10, CAR_COLOR)
+      rl.draw_circle(int(center_x), int(center_y), DOT_RADIUS + 8, rl.BLACK)
+      rl.draw_circle(int(center_x), int(center_y), DOT_RADIUS, CAR_COLOR)
     else:
       self._draw_arrow(center_x, center_y, self._course, ARROW_OUTLINE_SCALE, rl.BLACK)
       self._draw_arrow(center_x, center_y, self._course, ARROW_SCALE, CAR_COLOR)

@@ -2,7 +2,7 @@
 
 Roads come from a local PMTiles extract of the Protomaps basemap, decoded with upstream's nav reader. Build it with the
 pmtiles CLI (https://docs.protomaps.com/pmtiles/cli):
-  pmtiles extract https://build.protomaps.com/<YYYYMMDD>.pmtiles minimap.pmtiles --bbox=<w,s,e,n> --minzoom=15 --maxzoom=15
+  pmtiles extract https://build.protomaps.com/<YYYYMMDD>.pmtiles minimap.pmtiles --bbox=<w,s,e,n> --minzoom=12 --maxzoom=12
 and copy it to MINIMAP_PATH.
 """
 import math
@@ -13,10 +13,11 @@ import numpy as np
 from openpilot.common.hardware import PC
 from openpilot.common.hardware.hw import Paths
 from openpilot.selfdrive.navigation.pmtiles import PMTiles
-from openpilot.selfdrive.navigation.renderer import EARTH_CIRCUMFERENCE, MAJOR, MEDIUM, STREET, ZOOM, mercator, road_style
+from openpilot.selfdrive.navigation.renderer import EARTH_CIRCUMFERENCE, MAJOR, MEDIUM, STREET, mercator, road_style
 from openpilot.selfdrive.navigation.vector_tile import decode_roads
 
 MINIMAP_PATH = os.path.join(Paths.comma_home(), 'media', '0', 'minimap.pmtiles') if PC else '/data/media/0/minimap.pmtiles'
+MAP_ZOOM = 12  # ~7 km tiles with simplified roads, for a view miles across
 SHOWN = (STREET, MEDIUM, MAJOR)  # in draw order; MINOR (service roads, driveways, parking aisles) and TRACK are left out
 RAW_TIMEOUT = 2.0  # s
 MIN_COURSE_SPEED = 5.0  # m/s; above this the raw GPS course was within 3.7 deg of the track (median, route 232)
@@ -93,7 +94,7 @@ class TileRoads:
   """Roads of the map file's tiles, in each tile's own units (0 to 1 across, y down), as triangle strips per road class."""
   def __init__(self, path: str):
     self.archive = PMTiles(LocalTiles(path))
-    self.zoom = min(max(ZOOM, self.archive.min_zoom), self.archive.max_zoom)
+    self.zoom = min(max(MAP_ZOOM, self.archive.min_zoom), self.archive.max_zoom)
 
   def lines(self, x: int, y: int) -> dict[int, list[np.ndarray]] | None:
     """The tile's shown roads as polylines by class, or None when the map file doesn't have it."""
@@ -108,11 +109,11 @@ class TileRoads:
     return lines
 
   def strips(self, x: int, y: int, widths: dict[int, float], tile_px: float) -> dict[int, list[np.ndarray]] | None:
-    """The tile's roads as strips of the given widths in px, for a tile drawn tile_px across."""
+    """The tile's roads of the classes in widths, as strips that wide in px, for a tile drawn tile_px across."""
     lines = self.lines(x, y)
     if lines is None:
       return None
-    return {style: strips(lines[style], widths[style] / 2 / tile_px) for style in SHOWN}
+    return {style: strips(lines[style], width / 2 / tile_px) for style, width in widths.items()}
 
   def close(self):
     self.archive.close()
