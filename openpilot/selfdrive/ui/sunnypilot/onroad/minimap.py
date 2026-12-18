@@ -108,10 +108,10 @@ class MinimapRenderer(Widget):
     if position is None:
       return False
 
-    # the panel fills the strip left of the camera, from the camera's top down to the bottom of the screen
+    # the panel fills the strip left of the camera, over the bottom half of the screen
     camera = onroad_rect(rect)
-    x0, y0 = rect.x, camera.y
-    width, height = camera.x - rect.x, camera.height
+    width, height = camera.x - rect.x, rect.height / 2
+    x0, y0 = rect.x, rect.y + rect.height - height
     center_x, center_y = x0 + width / 2, y0 + height / 2
 
     car = to_mercator(*position)
