@@ -7,7 +7,6 @@ import time
 import raylib_nb as rl
 
 from openpilot.common.gps import get_gps_location_service
-from openpilot.selfdrive.ui.sunnypilot.onroad.compass import CompassRenderer
 from openpilot.selfdrive.ui.onroad.constants import onroad_rect
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.sunnypilot.navd.minimap import MAJOR, MEDIUM, MINIMAP_PATH, Pose, TileRoads, to_mercator, units_to_meters
@@ -28,6 +27,8 @@ ARROW_OUTLINE_SCALE = 6.2
 DOT_RADIUS = 20  # the car before its first course
 NORTH_FONT_SIZE = 30
 FILE_CHECK_SECONDS = 5.0
+SAVE_SECONDS = 60.0
+LAST_POSITION_PARAM = "MinimapLastPosition"
 COURSE_SMOOTHING = 0.3  # per-frame fraction of the remaining turn to close, so a new 1 Hz course doesn't snap
 MAX_TILES = 30
 
@@ -65,20 +66,28 @@ class TileLoader:
 
 
 class MinimapRenderer(Widget):
-  """North-up road map around the car with the car icon turned to its course; falls back to the compass without one."""
+  """North-up road map around the car with the car icon turned to its course.
+
+  Without fresh GPS the map holds still at the last position, which is saved across drives, so the panel stays a compass.
+  """
 
   def __init__(self):
     super().__init__()
-    self._compass = CompassRenderer()
     self._gps_service = get_gps_location_service(ui_state.params)
     self._pose = Pose(GPS_LATENCY[self._gps_service])
     self._loader: TileLoader | None = None
     self._file_checked = -math.inf
+    self._position: tuple[float, float] | None = None  # the map's center: the car's, or its last known
     self._course: float | None = None
+    self._saved = -math.inf
+    self._fresh = False
     self._font_bold = gui_app.font(FontWeight.BOLD)
+    last = ui_state.params.get(LAST_POSITION_PARAM)
+    if isinstance(last, dict):
+      self._position = (last["latitude"], last["longitude"])
+      self._course = last.get("course")
 
   def _update_state(self) -> None:
-    self._compass._update_state()  # keep its smoothing current while hidden, so a fallback doesn't swing in
     sm = ui_state.sm
     if sm.updated[self._gps_service] and sm.valid[self._gps_service]:
       self._pose.update_raw(sm.recv_time[self._gps_service], sm[self._gps_service])
@@ -89,6 +98,14 @@ class MinimapRenderer(Widget):
         self._course = self._pose.course
       else:
         self._course = (self._course + ((self._pose.course - self._course + 540) % 360 - 180) * COURSE_SMOOTHING) % 360
+    position = self._pose.position(time.monotonic(), sm['carState'].vEgo)
+    if position is not None:
+      self._position = position
+    # save now and then, and as the GPS goes stale
+    if self._position is not None and (time.monotonic() - self._saved > SAVE_SECONDS if position is not None else self._fresh):
+      self._saved = time.monotonic()
+      ui_state.params.put(LAST_POSITION_PARAM, {"latitude": self._position[0], "longitude": self._position[1], "course": self._course})
+    self._fresh = position is not None
     if self._loader is None and time.monotonic() - self._file_checked > FILE_CHECK_SECONDS:
       self._file_checked = time.monotonic()
       if os.path.exists(MINIMAP_PATH):
@@ -97,21 +114,28 @@ class MinimapRenderer(Widget):
   def _render(self, rect: rl.Rectangle) -> None:
     if not ui_state.received_since_started('carState'):
       return
-    if not self._draw_map(rect):
-      self._compass.render(onroad_rect(rect))  # above the follow box, in the camera's bottom-left
-
-  def _draw_map(self, rect: rl.Rectangle) -> bool:
-    loader = self._loader
-    if loader is None or loader.failed or loader.zoom is None:
-      return False
-    position = self._pose.position(time.monotonic(), ui_state.sm['carState'].vEgo)
-    if position is None:
-      return False
-
     # the panel fills the strip left of the camera, over the bottom half of the screen
     camera = onroad_rect(rect)
     width, height = camera.x - rect.x, rect.height / 2
     x0, y0 = rect.x, rect.y + rect.height - height
+    center_x, center_y = x0 + width / 2, y0 + height / 2
+
+    rl.draw_rectangle_rec(rl.Rectangle(x0, y0, width, height), BG_COLOR)
+    self._draw_roads(x0, y0, width, height)
+    if self._course is None:
+      rl.draw_circle(int(center_x), int(center_y), DOT_RADIUS + 8, rl.BLACK)
+      rl.draw_circle(int(center_x), int(center_y), DOT_RADIUS, CAR_COLOR)
+    else:
+      self._draw_arrow(center_x, center_y, self._course, ARROW_OUTLINE_SCALE, rl.BLACK)
+      self._draw_arrow(center_x, center_y, self._course, ARROW_SCALE, CAR_COLOR)
+    size = measure_text_cached(self._font_bold, "N", NORTH_FONT_SIZE)
+    rl.draw_circle(int(center_x), int(y0 + 6 + size.y / 2), size.y / 2 + 2, rl.Color(0, 0, 0, 200))  # stays readable over a road
+    rl.draw_text_ex(self._font_bold, "N", rl.Vector2(center_x - size.x / 2, y0 + 6), NORTH_FONT_SIZE, 0, rl.Color(255, 255, 255, 220))
+
+  def _draw_roads(self, x0: float, y0: float, width: float, height: float) -> None:
+    loader, position = self._loader, self._position
+    if loader is None or loader.failed or loader.zoom is None or position is None:
+      return
     center_x, center_y = x0 + width / 2, y0 + height / 2
 
     car = to_mercator(*position)
@@ -127,10 +151,7 @@ class MinimapRenderer(Widget):
     for x, y in sorted(near, key=lambda k: (k[0] - cx) ** 2 + (k[1] - cy) ** 2):
       loader.request(x, y, tile_px)
     loader.evict(near)
-    if loader.tiles.get((cx % count, cy)) is None:  # not loaded yet, or outside the map file
-      return False
 
-    rl.draw_rectangle_rec(rl.Rectangle(x0, y0, width, height), BG_COLOR)
     rl.begin_scissor_mode(int(x0), int(y0), int(width), int(height))
     for style in ROAD_WIDTHS:
       for x, y in visible:
@@ -144,17 +165,6 @@ class MinimapRenderer(Widget):
           rl.draw_triangle_strip(chunk, len(chunk), ROAD_COLORS[style])
         rl.rl_pop_matrix()
     rl.end_scissor_mode()
-
-    if self._course is None:
-      rl.draw_circle(int(center_x), int(center_y), DOT_RADIUS + 8, rl.BLACK)
-      rl.draw_circle(int(center_x), int(center_y), DOT_RADIUS, CAR_COLOR)
-    else:
-      self._draw_arrow(center_x, center_y, self._course, ARROW_OUTLINE_SCALE, rl.BLACK)
-      self._draw_arrow(center_x, center_y, self._course, ARROW_SCALE, CAR_COLOR)
-    size = measure_text_cached(self._font_bold, "N", NORTH_FONT_SIZE)
-    rl.draw_circle(int(center_x), int(y0 + 6 + size.y / 2), size.y / 2 + 2, rl.Color(0, 0, 0, 200))  # stays readable over a road
-    rl.draw_text_ex(self._font_bold, "N", rl.Vector2(center_x - size.x / 2, y0 + 6), NORTH_FONT_SIZE, 0, rl.Color(255, 255, 255, 220))
-    return True
 
   @staticmethod
   def _draw_arrow(cx: float, cy: float, course: float, scale: float, color: rl.Color) -> None:

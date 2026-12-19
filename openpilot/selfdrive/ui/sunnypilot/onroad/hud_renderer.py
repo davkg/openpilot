@@ -39,7 +39,7 @@ class HudRendererSP(HudRenderer):
     self.circular_alerts_renderer = CircularAlertsRenderer()
     self.follow_distance_renderer = FollowDistanceRenderer()
     self.speed_nudge_renderer = SpeedNudgeRenderer()
-    self._minimap = MinimapRenderer()  # falls back to the compass
+    self._minimap = MinimapRenderer()
     self._torque_bar = TorqueBar(scale=3.0, always=True)
 
     self.pcm_cruise_speed: bool = True
