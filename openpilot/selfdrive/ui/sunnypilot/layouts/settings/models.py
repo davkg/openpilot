@@ -110,6 +110,10 @@ class ModelsLayout(Widget):
                                                       "The chestnut's USB 3 link interferes with GPS acquisition on the 3X. " +
                                                       "The big model loads once the hold ends."),
                                                    param="ChestnutGpsHold")
+    self.parallax_steer_toggle = toggle_item_sp(tr("Parallax Steering"),
+                                                tr("When the Parallax big model is installed, it steers as well as controlling speed. " +
+                                                   "Turn off to keep the big model's own steering with Parallax speed control."),
+                                                param="ParallaxSteer")
 
     self.camera_offset = option_item_sp(tr("Adjust Camera Offset"), "CameraOffset", -35, 35,
                                         tr("Virtually shift camera's perspective to move model's center to Left(+ values) or Right (- values)"),
@@ -118,7 +122,8 @@ class ModelsLayout(Widget):
 
     self.items = [self.small_model_item, self.big_model_item, self.cancel_download_item, self.download_item, self.refresh_item, self.clear_cache_item,
                   self.blendful_toggle, self.chestnut_gps_hold_toggle,
-                  self.lane_turn_desire_toggle, self.lane_turn_value_control, self.lagd_toggle, self.delay_control, self.camera_offset]
+                  self.parallax_steer_toggle, self.lane_turn_desire_toggle, self.lane_turn_value_control, self.lagd_toggle, self.delay_control,
+                  self.camera_offset]
 
   def _update_lagd_description(self, lagd_toggle: bool):
     desc = tr("Enable this for the car to learn and adapt its steering response time. Disable to use a fixed steering response time. " +
@@ -338,6 +343,8 @@ class ModelsLayout(Widget):
     self.lagd_toggle.action_item.set_state(live_delay)
     self.chestnut_gps_hold_toggle.action_item.set_state(ui_state.params.get_bool("ChestnutGpsHold"))
     self.chestnut_gps_hold_toggle.set_visible(ui_state.chestnut_present)
+    self.parallax_steer_toggle.action_item.set_state(ui_state.params.get_bool("ParallaxSteer"))
+    self.parallax_steer_toggle.set_visible(ui_state.chestnut_present)
 
     blendful_allowed = ui_state.active_runner_tinygrad
     if blendful_allowed:

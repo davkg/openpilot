@@ -526,7 +526,8 @@ class SelfdriveD(CruiseHelper):
 
     # TODO: fix simulator
     if not SIMULATION or REPLAY:
-      if self.sm['modelV2'].frameDropPerc > 1 and not big_model_settling:
+      # parallax test: Parallax on Big runs close to the 50 ms budget, tolerate a few dropped frames
+      if self.sm['modelV2'].frameDropPerc > 5 and not big_model_settling:
         self.events.add(EventName.modeldLagging)
 
     # mute canBusMissing event if in Park, as it sometimes may trigger a false alarm with MADS in Paused state

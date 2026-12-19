@@ -30,8 +30,8 @@ class NoCurveSpeed:
   def reset(self):
     pass
 
-  def update(self, model, roll) -> float:
-    return 0.0
+  def update(self, model, roll, a_e2e, v_ego) -> float:
+    return a_e2e
 
 
 class LongitudinalPlannerSP:

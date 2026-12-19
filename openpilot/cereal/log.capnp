@@ -1087,6 +1087,19 @@ struct ModelDataV2 {
   # e2e lateral planner
   action @26: Action;
 
+  # Parallax head's own plan of the driver's path, for the UI only: nothing in controls or the planner reads it
+  parallaxPlan @28 :ParallaxPlan;
+
+  struct ParallaxPlan {
+    # seconds from the frame, then x forward (m), y right (m), speed (m/s), accel (m/s^2), heading right (deg)
+    t @0 :List(Float32);
+    x @1 :List(Float32);
+    y @2 :List(Float32);
+    speed @3 :List(Float32);
+    accel @4 :List(Float32);
+    heading @5 :List(Float32);
+  }
+
   lateralPlannerSolutionDEPRECATED @25: Deprecated.LateralPlannerSolution;
   leadsDEPRECATED @11 :List(LeadDataV2DEPRECATED);
 
@@ -1166,6 +1179,7 @@ struct ModelDataV2 {
     desiredCurvature @0 :Float32;
     desiredAcceleration @1 :Float32;
     shouldStop @2 :Bool;
+    actionAcceleration @3 :Float32;  # the model's action accel, not smoothed, before using the plan
   }
 
   deprecated :group {
