@@ -98,6 +98,12 @@ class VisualsLayout(Widget):
         tr("When enabled, visual turn indicators are drawn on the HUD."),
         None,
       ),
+      "Minimap": (
+        lambda: tr("Show Minimap"),
+        tr("Show a north-up road map with the car's position and heading beside the driving view. " +
+           "Needs a map file at /data/media/0/minimap.pmtiles."),
+        None,
+      ),
       "RocketFuel": (
         lambda: tr("Real-time Acceleration Bar"),
         tr("Show an indicator on the left side of the screen to display real-time vehicle acceleration and deceleration. " +

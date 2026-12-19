@@ -155,4 +155,5 @@ class HudRendererSP(HudRenderer):
     self.turn_signal_controller.render(rect)
     self.circular_alerts_renderer.render(rect)
     self.rocket_fuel.render(rect, ui_state.sm)
-    self._minimap.render(rect)
+    if ui_state.minimap:
+      self._minimap.render(rect)

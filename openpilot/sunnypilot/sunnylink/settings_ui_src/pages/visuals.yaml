@@ -26,6 +26,13 @@ sections:
     widget: toggle
     title: Display Turn Signals
     description: When enabled, visual turn indicators are drawn on the HUD.
+  - key: Minimap
+    widget: toggle
+    title: Show Minimap
+    description: Show a north-up road map with the car's position and heading beside the driving view. Needs a map file
+      at /data/media/0/minimap.pmtiles.
+    visibility:
+    - $ref: '#/macros/hide_on_mici'
   - key: RoadNameToggle
     widget: toggle
     title: Display Road Name
