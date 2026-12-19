@@ -26,28 +26,28 @@ def read_chestnut_state(handle, gpu_state=None):
 def chestnut_state_thread(end_event):
   pm = messaging.PubMaster(['chestnutState'])
   sm = messaging.SubMaster(['chestnutGpuState'])
-  with usb1.USBContext() as context:
-    handle = None
-    try:
-      while not end_event.is_set():
-        if handle is None:
-          devices = [d for d in get_usb_state() if is_chestnut_usb_id(d['vendorId'], d['productId']) and
-                     d['product'] == CHESTNUT_USB_PRODUCT]
-          if len(devices) == 1:
-            try:
-              handle = context.openByVendorIDAndProductID(devices[0]['vendorId'], devices[0]['productId'], skip_on_error=True)
-            except usb1.USBError:
-              pass
+  while not end_event.is_set():
+    devices = [d for d in get_usb_state() if is_chestnut_usb_id(d['vendorId'], d['productId']) and
+               d['product'] == CHESTNUT_USB_PRODUCT]
+    if len(devices) == 1:
+      # a libusb context doesn't pick up a device that appears after it was made (since AGNOS 20), so open on a new one
+      with usb1.USBContext() as context:
+        try:
+          handle = context.openByVendorIDAndProductID(devices[0]['vendorId'], devices[0]['productId'], skip_on_error=True)
+        except usb1.USBError:
+          handle = None
         if handle is not None:
-          sm.update(0)
-          gpu_valid = sm.alive['chestnutGpuState'] and sm.valid['chestnutGpuState']
-          msg = read_chestnut_state(handle, sm['chestnutGpuState'] if gpu_valid else None)
-          if not msg.valid:
+          try:
+            while not end_event.is_set():
+              sm.update(0)
+              gpu_valid = sm.alive['chestnutGpuState'] and sm.valid['chestnutGpuState']
+              msg = read_chestnut_state(handle, sm['chestnutGpuState'] if gpu_valid else None)
+              valid = msg.valid
+              msg.valid &= not sm.seen['chestnutGpuState'] or gpu_valid
+              pm.send('chestnutState', msg)
+              if not valid:
+                break
+              end_event.wait(1 / SERVICE_LIST['chestnutState'].frequency)
+          finally:
             handle.close()
-            handle = None
-          msg.valid &= not sm.seen['chestnutGpuState'] or gpu_valid
-          pm.send('chestnutState', msg)
-        end_event.wait(1 / SERVICE_LIST['chestnutState'].frequency if handle is not None else 1.)
-    finally:
-      if handle is not None:
-        handle.close()
+    end_event.wait(1.)

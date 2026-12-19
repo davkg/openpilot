@@ -133,6 +133,38 @@ class TestUpstreamSeams(OpenpilotTestCase):
     assert "libusb_get_device_list)(cls.ctx()" in inspect.getsource(USB3.list_devices)
     assert "USB3.list_devices(" in Path(importlib.util.find_spec("tinygrad.runtime.ops_amd").origin).read_text()
 
+  def test_chestnut_state_reopens_on_a_new_libusb_context(self):
+    # hardwared's thread starts during the hold; a context made then never sees the chestnut (AGNOS 20), so a stale one
+    # must be dropped, not retried forever (chestnutState went unpublished from route 1f8 on)
+    from openpilot.common.hardware.usb import CHESTNUT_USB_IDS, CHESTNUT_USB_PRODUCT
+    from openpilot.system.hardware.chestnut import monitoring
+
+    handle = mock.MagicMock()
+    handle.controlRead.side_effect = lambda *a, **kw: bytes(5) if a[1] == 0xC0 else b"\x78"
+    contexts = []
+
+    def new_context():
+      ctx = mock.MagicMock()
+      ctx.__enter__.return_value = ctx
+      ctx.openByVendorIDAndProductID.return_value = handle if contexts else None  # the first one is stale
+      contexts.append(ctx)
+      return ctx
+
+    sent = []
+    end_event = mock.MagicMock()
+    end_event.is_set.side_effect = lambda: len(sent) >= 3 or end_event.wait.call_count > 20
+    sm = mock.MagicMock(alive={"chestnutGpuState": False}, valid={"chestnutGpuState": False}, seen={"chestnutGpuState": False})
+    usb_state = [{"vendorId": CHESTNUT_USB_IDS[0][0], "productId": CHESTNUT_USB_IDS[0][1], "product": CHESTNUT_USB_PRODUCT}]
+    with (mock.patch.object(monitoring.usb1, "USBContext", side_effect=new_context),
+          mock.patch.object(monitoring, "get_usb_state", return_value=usb_state),
+          mock.patch.object(monitoring.messaging, "SubMaster", return_value=sm),
+          mock.patch.object(monitoring.messaging, "PubMaster") as pm):
+      pm.return_value.send.side_effect = lambda _, msg: sent.append(msg.valid)
+      monitoring.chestnut_state_thread(end_event)
+
+    assert len(contexts) == 2 and all(c.__exit__.called for c in contexts)
+    assert sent == [True, True, True] and handle.close.called
+
   def test_qcomgpsd_runs_offroad_during_the_hold(self):
     from openpilot.system.manager import process_config
     self.params = Params()
