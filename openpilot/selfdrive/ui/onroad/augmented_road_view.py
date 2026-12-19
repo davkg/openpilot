@@ -68,7 +68,7 @@ class AugmentedRoadView(CameraView, AugmentedRoadViewSP):
     # Update calibration before rendering
     self._update_calibration()
 
-    # Shrink the camera area into the bottom-right of rect; the HUD and alerts keep the full rect
+    # Shrink the camera area into the bottom-left of rect; the HUD and alerts keep the full rect
     scaled_rect = onroad_rect(rect)
 
     # Create inner content area with border padding

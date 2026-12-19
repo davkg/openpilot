@@ -114,10 +114,11 @@ class MinimapRenderer(Widget):
   def _render(self, rect: rl.Rectangle) -> None:
     if not ui_state.received_since_started('carState'):
       return
-    # the panel fills the strip left of the camera, over the bottom half of the screen
+    # the panel fills the strip right of the camera, over the bottom half of the screen
     camera = onroad_rect(rect)
-    width, height = camera.x - rect.x, rect.height / 2
-    x0, y0 = rect.x, rect.y + rect.height - height
+    x0 = camera.x + camera.width
+    width, height = rect.x + rect.width - x0, rect.height / 2
+    y0 = rect.y + rect.height - height
     center_x, center_y = x0 + width / 2, y0 + height / 2
 
     rl.draw_rectangle_rec(rl.Rectangle(x0, y0, width, height), BG_COLOR)

@@ -149,11 +149,14 @@ class HudRendererSP(HudRenderer):
     self.follow_distance_renderer.render(onroad_rect(rect))
     self.speed_nudge_renderer.render(onroad_rect(rect))
 
-    self.developer_ui.render(rect)
-    self.road_name_renderer.render(rect)
-    self.smart_cruise_control_renderer.render(rect)
-    self.turn_signal_controller.render(rect)
-    self.circular_alerts_renderer.render(rect)
-    self.rocket_fuel.render(rect, ui_state.sm)
+    # the screen left of the map strip, so edge-anchored overlays stay over the camera
+    camera = onroad_rect(rect)
+    hud = rl.Rectangle(rect.x, rect.y, camera.x + camera.width - rect.x, rect.height)
+    self.developer_ui.render(hud)
+    self.road_name_renderer.render(hud)
+    self.smart_cruise_control_renderer.render(hud)
+    self.turn_signal_controller.render(hud)
+    self.circular_alerts_renderer.render(hud)
+    self.rocket_fuel.render(hud, ui_state.sm)
     if ui_state.minimap:
       self._minimap.render(rect)
