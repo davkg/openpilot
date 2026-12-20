@@ -159,3 +159,26 @@ class Pose:
 
 def to_mercator(latitude: float, longitude: float) -> np.ndarray:
   return mercator(np.array([[longitude, latitude]]))[0]
+
+
+class MapView:
+  """Where the UI's map image sits. The map is north-up, so as the car moves it only slides: the image is drawn with a
+  margin past the panel, and each frame shows the part around the car, until the car is a margin from where it was drawn."""
+  def __init__(self):
+    self.center: np.ndarray | None = None  # the car's normalized mercator position when the image was drawn
+    self.units_px = 0.0  # px per unit of normalized mercator
+    self.size = (0, 0)  # the panel's, in px
+
+  def drawn(self, center: np.ndarray, units_px: float, size: tuple[int, int]):
+    self.center, self.units_px, self.size = center, units_px, size
+
+  def offset(self, car: np.ndarray) -> tuple[int, int]:
+    """px from the image's center to the car, rounded so the map moves in whole pixels"""
+    assert self.center is not None
+    dx, dy = (car - self.center) * self.units_px
+    return round(dx), round(dy)
+
+  def stale(self, car: np.ndarray, size: tuple[int, int], margin: int) -> bool:
+    if self.center is None or size != self.size:
+      return True
+    return max(map(abs, self.offset(car))) > margin

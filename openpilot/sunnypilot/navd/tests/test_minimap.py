@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from openpilot.selfdrive.navigation.tests.test_navigation import make_archive
-from openpilot.sunnypilot.navd.minimap import EARTH_RADIUS, MEDIUM, SHOWN, STREET, Pose, TileRoads, strips
+from openpilot.sunnypilot.navd.minimap import EARTH_RADIUS, MEDIUM, SHOWN, STREET, MapView, Pose, TileRoads, strips, to_mercator, units_to_meters
 
 M_PER_DEG = math.radians(1) * EARTH_RADIUS
 
@@ -48,6 +48,30 @@ class TestStrips(unittest.TestCase):
     self.assertEqual(len(chunk), 4 + 2 + 6)  # two vertices per point, plus the two-vertex join
     np.testing.assert_array_equal(chunk[4], chunk[3])
     np.testing.assert_array_equal(chunk[5], chunk[6])
+
+
+class TestMapView(unittest.TestCase):
+  def test_slides_until_a_margin_away(self):
+    view = MapView()
+    car = to_mercator(45.0, -93.0)
+    self.assertTrue(view.stale(car, (400, 500), margin=80))  # never drawn
+    units_px = units_to_meters(45.0) / 10.0  # 10 m a px
+    view.drawn(car, units_px, (400, 500))
+    self.assertFalse(view.stale(car, (400, 500), margin=80))
+    east = to_mercator(45.0, -93.0 + 500 / (M_PER_DEG * math.cos(math.radians(45.0))))  # 500 m east: 50 px right
+    self.assertEqual(view.offset(east), (50, 0))
+    self.assertFalse(view.stale(east, (400, 500), margin=80))
+    north = to_mercator(45.0 + 900 / M_PER_DEG, -93.0)  # 900 m north: 90 px up, past the margin
+    dx, dy = view.offset(north)
+    self.assertEqual(dx, 0)
+    self.assertAlmostEqual(dy, -90, delta=1)
+    self.assertTrue(view.stale(north, (400, 500), margin=80))
+
+  def test_new_panel_size(self):
+    view = MapView()
+    car = to_mercator(45.0, -93.0)
+    view.drawn(car, 1e6, (400, 500))
+    self.assertTrue(view.stale(car, (400, 540), margin=80))
 
 
 class TestPose(unittest.TestCase):
