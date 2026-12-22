@@ -269,7 +269,10 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"StopDistanceAggressive", {PERSISTENT | BACKUP, FLOAT, "6.0"}},  // m, MPC gap to a stopped lead per follow-time tier, see stop_distance_params.py
     {"StopDistanceStandard", {PERSISTENT | BACKUP, FLOAT, "6.0"}},
     {"StopDistanceRelaxed", {PERSISTENT | BACKUP, FLOAT, "6.0"}},
-    {"ParallaxSteer", {PERSISTENT | BACKUP, BOOL, "1"}},  // Parallax steers as well as driving the pedals; off keeps Big's steering
+    {"ParallaxSteer", {PERSISTENT | BACKUP, BOOL, "1"}},
+    {"ParallaxLaneAssist", {PERSISTENT | BACKUP, BOOL, "1"}},  // Parallax: highway lane centering on top of the head's steering
+    {"ParallaxModelName", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION, STRING}},  // the Parallax head modeld runs
+    {"ParallaxPlanViews", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION, STRING}},  // the plan views that head fills  // Parallax steers as well as driving the pedals; off keeps Big's steering
     {"SpeedNudge", {PERSISTENT | BACKUP, BOOL, "1"}},  // RES+/SET- short tap nudges the driving speed instead of the set speed
     {"BlindSpot", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"AdjacentVehicleMarkers", {PERSISTENT | BACKUP, BOOL, "0"}},

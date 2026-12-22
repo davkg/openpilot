@@ -50,9 +50,15 @@ from openpilot.selfdrive.modeld.helpers import MODELS_DIR, chestnut_present, che
 from openpilot.sunnypilot.livedelay.helpers import get_lat_delay
 from openpilot.sunnypilot.modeld_v2.modeld_base import ModelStateBase
 from openpilot.sunnypilot.selfdrive.controls.lib.relc import RoadEdgeLaneChangeController
+from openpilot.selfdrive.modeld.lane_assist import LaneAssist, Switch as LaneAssistSwitch
+from openpilot.selfdrive.modeld.parallax.audio import AudioBuffer
 from openpilot.selfdrive.modeld.parallax.context.runtime import Context as ParallaxContext
+from openpilot.selfdrive.modeld.parallax.context.v4 import V4Context
 from openpilot.selfdrive.modeld.parallax.heads.head import Head as ParallaxHead
-from openpilot.selfdrive.modeld.parallax.runner import ParallaxRunner
+from openpilot.selfdrive.modeld.parallax.heads.v4 import LEAD_T, V4Head
+from openpilot.selfdrive.modeld.parallax.plan_view import format_views
+from openpilot.selfdrive.modeld.parallax.runner import BLINKER_T, ParallaxRunner
+from openpilot.selfdrive.modeld.parallax.vision.side import SideStrips
 from openpilot.selfdrive.modeld.parallax.vision.taps import CHECKPOINT, SCHEMA, STOCK, WIDTH
 
 SEND_RAW_PRED = os.getenv('SEND_RAW_PRED')
@@ -93,13 +99,15 @@ def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.
                                 actionAcceleration=action_accel)
 
 
-# Parallax v3 (comma parallax-v3 branch, Personal v3.9.2): a head on the augmented Big graph replaces Big's action.
+# Parallax (comma parallax-v3 branch, V4 head): a head on the augmented Big graph replaces Big's action.
 # The 767 MB graph isn't on the fork's LFS, so it lives outside the repo. Missing or wrong: stock Big and its action.
 PARALLAX_AMD_SHA256 = '878e30aee913f0a35290feb86d0073cb3fd31aee6df7f92b7d68837baeec82cb'
 PARALLAX_MODEL_PATHS = (Path('/data/models/big_driving_parallax_tinygrad.pkl'), MODELS_DIR / 'big_driving_parallax_tinygrad.pkl')
 # up to this many skipped or invalid frames in a row are bridged, more restarts the 1.5 s warm-up
 PARALLAX_MAX_BRIDGE = 2
 PARALLAX_LOG_TIME = [-1e9]
+SIDE_LOG_TIME = [-1e9]
+SIDE_CUT_LIMIT = .015  # s, Big takes ~36 ms. On a comma four the cut takes 2.1 ms and the encode 4.4 ms (p99)
 # one predictor instead of the three-seed average, to stay inside the 50 ms frame budget
 PARALLAX_SEEDS = (43,)
 
@@ -118,49 +126,163 @@ def replay_graph(chestnut: bool):
     if (metadata['model_checkpoint'] != CHECKPOINT or metadata['parallax_schema'] != SCHEMA or
         tuple(jits['output_specs']['outputs'][0]) != (1, WIDTH)):
       raise ValueError('Incompatible Parallax replay graph')
+    # the V4 head (heads/v4.py) drives on Big; the current head only when V4 cannot be made. ParallaxV4 is not read
+    try:
+      runner = ParallaxRunner(context=V4Context(max_bridge=PARALLAX_MAX_BRIDGE), heads=V4Head())
+      cloudlog.info("Parallax: V4 head")
+      return jits, runner
+    except Exception:
+      cloudlog.exception('Parallax: V4 unavailable, using the current head')
     return jits, ParallaxRunner(context=ParallaxContext(max_bridge=PARALLAX_MAX_BRIDGE), heads=ParallaxHead(PARALLAX_SEEDS))
   except Exception:
     cloudlog.exception('Parallax unavailable, using the stock Big model')
     return None
 
 
-def parallax_step(runner, model_v2, row, car_state, curvature, valid):
-  """Run Parallax on this frame. True while it drives: a new command, or its last one held through a short skip."""
-  result = None
+def prepare_side(runner, strips, rpy, buf, frame_id):
+  """Cut the wide camera's side strips and encode them. After a failure or a slow cut, v3 runs this frame without them."""
+  start = time.monotonic()
+  try:
+    strips.calibrate(rpy)
+    luma = np.frombuffer(buf.data, dtype=np.uint8, count=buf.stride * buf.height).reshape(buf.height, buf.stride)
+    cut = strips.extract(luma[:, :buf.width])
+    runner.prepare_side(frame_id, cut, encode=time.monotonic() - start < SIDE_CUT_LIMIT)
+  except Exception:
+    # a traceback every frame slows modeld down, log at most every 10 s
+    if start - SIDE_LOG_TIME[0] > 10.:
+      SIDE_LOG_TIME[0] = start
+      cloudlog.exception('Parallax side strips failed')
+
+
+def parallax_action(runner, model_v2, row, car_state, curvature, fallback, valid, audio=None, steer=True):
+  """Select both controls from the same exposure. Preserve the stock diagnostic action field."""
+  if runner is None:
+    return fallback
+  parallax_step(runner, model_v2, row, car_state, curvature, valid, audio)
+  return parallax_output(runner, model_v2, fallback, steer)
+
+
+def parallax_log_failure():
+  # a traceback every frame slows modeld down, log at most every 10 s
+  now = time.monotonic()
+  if now - PARALLAX_LOG_TIME[0] > 10.:
+    PARALLAX_LOG_TIME[0] = now
+    cloudlog.exception('Parallax replay frame rejected')
+
+
+def parallax_begin(runner, frame_id, timestamp_eof, car_state, curvature, valid, audio=None):
+  """For a head that reads no output of this frame's Big run (V4): its forecast during the Big wait. Returns
+  (begun, forecast); parallax_step then adds the Big row (finish) or marks the frame missing."""
   speed = max(0., car_state.vEgo)
-  if valid and row is not None and math.isfinite(speed) and math.isfinite(curvature):
+  if not (valid and math.isfinite(speed) and math.isfinite(curvature)):
+    return False, None
+  try:
+    runner.set_blindspot(car_state.leftBlindspot, car_state.rightBlindspot)
+    return True, runner.begin(frame_id, timestamp_eof, speed, curvature, car_state.leftBlinker, car_state.rightBlinker, audio=audio)
+  except Exception:
+    runner.reset()
+    parallax_log_failure()
+    return False, None
+
+
+def parallax_step(runner, model_v2, row, car_state, curvature, valid, audio=None, early=None):
+  """Run v3 on this frame. True while v3 drives: a new command, or its last one held through a short skip.
+  early: parallax_begin's (begun, forecast) for a head that ran during the Big wait; None runs the whole step here."""
+  # every frame tells which head runs, so a log never depends on when the ParallaxModelName param was written
+  model_v2.parallaxHead = runner.heads.name
+  result = None
+  # Tesla reports small negative speeds when stopped or rolling back
+  speed = max(0., car_state.vEgo)
+  if early is not None:
+    begun, forecast = early
+    if begun:
+      try:
+        if valid and row is not None:
+          runner.finish(row)
+          result = forecast
+        else:
+          # no Big row for this frame: it is held as a skipped frame and its forecast is not used
+          runner.finish_missing()
+      except Exception:
+        runner.reset()
+        parallax_log_failure()
+  # a skipped frame: the context bridges short gaps and restarts after longer ones
+  elif valid and row is not None and math.isfinite(speed) and math.isfinite(curvature):
     try:
+      runner.set_blindspot(car_state.leftBlindspot, car_state.rightBlindspot)
       result = runner.step_output(model_v2.frameId, model_v2.timestampEof, speed, curvature,
-                                  car_state.leftBlinker, car_state.rightBlinker, row)
+                                  car_state.leftBlinker, car_state.rightBlinker, row, audio=audio)
     except Exception:
       runner.reset()
-      # a traceback every frame slows modeld down, log at most every 10 s
-      now = time.monotonic()
-      if now - PARALLAX_LOG_TIME[0] > 10.:
-        PARALLAX_LOG_TIME[0] = now
-        cloudlog.exception('Parallax frame rejected')
+      parallax_log_failure()
+  return parallax_hold(runner, result)
+
+
+def parallax_hold(runner, result):
+  """Keep this frame's forecast as the head's command, or hold its last one through a short skip. True while the head drives."""
   if result is not None:
     runner.last_action, runner.last_plan, runner.held = result.as_action(), result.ui_plan(), 0
+    runner.last_distance_plan, runner.last_requests, runner.last_reverse = result.ui_distance_plan(), result.blinker, result.reverse
+    runner.last_scene = result.scene
   elif runner.last_action is not None and runner.held < PARALLAX_MAX_BRIDGE:
-    # hold the last command through a short skip, switching to Big's action for one frame jerks the wheel
+    # hold v3's last command through a short skip, switching to the old fit for one frame jerks the wheel
     runner.held += 1
   else:
-    runner.last_action = runner.last_plan = None
+    runner.last_action = runner.last_plan = runner.last_distance_plan = runner.last_requests = runner.last_reverse = runner.last_scene = None
   return runner.last_action is not None
 
 
-def parallax_output(runner, model_v2, fallback, steer: bool):
-  """Parallax's command from parallax_step, or the fallback when it does not drive. steer=False keeps Big's curvature."""
+def parallax_output(runner, model_v2, fallback, steer=True):
+  """v3's command from parallax_step, or the fallback when v3 does not drive. steer=False keeps the fallback's curvature
+  (parallax test: the ParallaxSteer switch)."""
   if runner is None or runner.last_action is None:
     return fallback
   if runner.last_plan is not None:
     # only the UI reads this field
     t, x, y, plan_speed, accel, heading = runner.last_plan.T.tolist()
-    model_v2.parallaxPlan = {'t': t, 'x': x, 'y': y, 'speed': plan_speed, 'accel': accel, 'heading': heading}
+    plan = {'t': t, 'x': x, 'y': y, 'speed': plan_speed, 'accel': accel, 'heading': heading}
+    if runner.last_distance_plan is not None:
+      distance, dx, dy, dheading, dtime = runner.last_distance_plan.T.tolist()
+      plan.update(distance=distance, distanceX=dx, distanceY=dy, distanceHeading=dheading, distanceTime=dtime)
+    model_v2.parallaxPlan = plan
+  reverse = getattr(runner, 'last_reverse', None)
+  if runner.last_requests is not None or reverse is not None:
+    # selfdrived turns these into blinker / reverse request alerts
+    requests = {'t': list(BLINKER_T)}
+    if runner.last_requests is not None:
+      left, right = runner.last_requests.T.tolist()
+      requests.update(leftBlinkerProbs=left, rightBlinkerProbs=right)
+    if reverse is not None:
+      requests['reverseProbs'] = reverse.tolist()
+    model_v2.modelRequests = requests
+  scene = getattr(runner, 'last_scene', None)
+  if scene is not None:
+    # only the UI reads this field (lane lines, road edges and leads of the head)
+    model_v2.parallaxScene = {
+      'x': scene['x'].tolist(),
+      'laneLinesY': scene['lane_y'].ravel().tolist(), 'laneLineStds': scene['lane_std'].ravel().tolist(), 'laneLineProbs': scene['lane_prob'].tolist(),
+      'roadEdgesY': scene['edge_y'].ravel().tolist(), 'roadEdgeStds': scene['edge_std'].ravel().tolist(),
+      'leads': [{'prob': float(p), 't': list(LEAD_T), 'x': lead[:, 0].tolist(), 'y': lead[:, 1].tolist(), 'v': lead[:, 2].tolist(), 'a': lead[:, 3].tolist()}
+                for p, lead in zip(scene['lead_prob'], scene['lead'], strict=True)],
+    }
   action = dict(runner.last_action)
   if not steer:
     action['desiredCurvature'] = fallback.desiredCurvature
   return log.ModelDataV2.Action(**action, actionAcceleration=fallback.actionAcceleration)
+
+
+def lane_assist_step(action, assist, switch_on, drives, model_output, v_ego, lane_x, blinker, lane_change, lat_active):
+  """The head's command plus the lane centering correction toward the ego lane lines of the model that ran on the comma (Big on V4,
+  the stock small model under own vision), while the driver's switch is on. The same for every head the selector picks."""
+  action.headCurvature = action.desiredCurvature
+  action.laneAssistOn = switch_on
+  if drives:
+    lane_y, lane_probs = model_output['lane_lines'][0, 1:3, :, 0], model_output['lane_lines_prob'][0, 1::2][1:3]
+    action.desiredCurvature = float(action.desiredCurvature + assist.update(
+      v_ego, lane_x, lane_y[0], lane_y[1], lane_probs[0], lane_probs[1], blinker, lane_change, lat_active and switch_on))
+  else:
+    assist.reset()
+  return action
 
 
 class ChestnutGpuState:
@@ -433,6 +555,13 @@ def main(demo=False):
   publish_state = PublishState()
   params = Params()
   chestnut_state = ChestnutGpuState(pm, model.chestnut) if CHESTNUT else None
+  # which Parallax head drives and the plan views it fills, nothing with the stock model
+  if model.parallax_runner is not None:
+    params.put("ParallaxModelName", model.parallax_runner.heads.name)
+    params.put("ParallaxPlanViews", format_views(model.parallax_runner.plan_views()))
+  else:
+    params.remove("ParallaxModelName")
+    params.remove("ParallaxPlanViews")
 
   # setup filter to track dropped frames
   frame_dropped_filter = FirstOrderFilter(0., 10., 1. / ModelConstants.MODEL_RUN_FREQ)
@@ -443,6 +572,7 @@ def main(demo=False):
   model_transform_main = np.zeros((3, 3), dtype=np.float32)
   model_transform_extra = np.zeros((3, 3), dtype=np.float32)
   extrinsics_calibration_seen = False
+  side_strips = None  # side-view strips of the wide camera for a Parallax head with a side input
   buf_main, buf_extra = None, None
   meta_main = FrameMeta()
   meta_extra = FrameMeta()
@@ -461,6 +591,13 @@ def main(demo=False):
   DH = DesireHelper()
   RELC = RoadEdgeLaneChangeController()
   parallax_steer = params.get_bool("ParallaxSteer")
+  lane_assist = LaneAssist()
+  lane_switch = LaneAssistSwitch(params)
+  lane_x = np.array(ModelConstants.X_IDXS)
+  # the head hears the last 1.6 s of the microphone; every message is kept, so the sockets are not conflated
+  audio_sock = messaging.sub_sock('rawAudioData', conflate=False)
+  alert_sock = messaging.sub_sock('selfdriveState', conflate=False)
+  audio_buffer = AudioBuffer()
 
   while True:
     # Keep receiving frames until we are at least 1 frame ahead of previous extra frame
@@ -496,6 +633,25 @@ def main(demo=False):
       meta_extra = meta_main
 
     sm.update(0)
+    # audio up to the moment the frame's car state is read, as in training: drained now, its features made during the Big wait
+    # (audio_features); any error only drops the audio for this frame
+    audio_t_read = time.monotonic_ns()
+    try:
+      audio_msgs = (messaging.drain_sock(audio_sock), messaging.drain_sock(alert_sock))
+    except Exception:
+      audio_msgs = None
+    audio_out = {}
+
+    def audio_features(msgs=audio_msgs, t_read=audio_t_read, out=audio_out):
+      if 'audio' in out:
+        return out['audio']
+      try:
+        out['audio'] = None if msgs is None else audio_buffer.step(msgs[0], msgs[1], t_read, cloudlog.error)
+      except Exception:
+        out['audio'] = None
+      if msgs is None or out['audio'] is None:
+        audio_buffer.reset()
+      return out['audio']
     desire = DH.desire
     is_rhd = sm["driverMonitoringState"].isRHD
     frame_id = sm["narrowRoadCameraState"].frameId
@@ -511,6 +667,8 @@ def main(demo=False):
       extra_intrinsics = dc.wide_road.intrinsics if has_wide_camera else dc.narrow_road.intrinsics
       model_transform_extra = get_warp_matrix(device_from_calib_euler, extra_intrinsics, True).astype(np.float32)
       extrinsics_calibration_seen = True
+      if has_wide_camera and side_strips is None:
+        side_strips = SideStrips(dc.wide_road.intrinsics)
 
     traffic_convention = np.zeros(2)
     traffic_convention[int(is_rhd)] = 1
@@ -560,7 +718,29 @@ def main(demo=False):
     try:
       send_chestnut = (chestnut_state is not None and
                        run_count % round(ModelConstants.MODEL_RUN_FREQ / SERVICE_LIST['chestnutGpuState'].frequency) == 0)
-      model_output = model.run(bufs, transforms, inputs, chestnut_state.send if send_chestnut else None)
+      after = chestnut_state.send if send_chestnut else None
+      runner = model.parallax_runner
+      cameras_match = use_extra_client and abs(meta_main.timestamp_sof - meta_extra.timestamp_sof) <= 10_000_000
+      if runner is not None and getattr(runner.heads, 'side', None) is not None and side_strips is not None and cameras_match:
+        # cut and encode the side strips while the GPU runs Big
+        def after(send=after, runner=runner, strips=side_strips, rpy=device_from_calib_euler, buf=buf_extra, fid=meta_main.frame_id):
+          if send is not None:
+            send()
+          prepare_side(runner, strips, rpy, buf, fid)
+      # parallax test: upstream's driver-camera view (a head with dcam) is not ported, V4.2.11 does not read it
+      # last in the GPU wait: the audio features, then for a head that reads no output of this frame's Big run (V4) its whole
+      # forecast, so only adding the Big row to its context is left after Big (a frame over 50 ms makes modeld skip a frame)
+      early_mode = runner is not None and getattr(runner.context, 'EARLY', False)
+      early = (False, None) if early_mode else None
+      if runner is not None:
+        def after(send=after, runner=runner, early_mode=early_mode, fid=meta_main.frame_id, eof=meta_main.timestamp_eof, valid=parallax_valid):
+          nonlocal early
+          if send is not None:
+            send()
+          audio = audio_features()
+          if early_mode:
+            early = parallax_begin(runner, fid, eof, sm['carState'], sm['controlsState'].curvature, valid, audio)
+      model_output = model.run(bufs, transforms, inputs, after)
     except Exception:
       if not model.chestnut:
         raise
@@ -591,13 +771,17 @@ def main(demo=False):
                      publish_state, meta_main.frame_id, meta_extra.frame_id, frame_id,
                      frame_drop_ratio, meta_main.timestamp_eof, model_execution_time, extrinsics_calibration_seen)
       modelv2_send.modelV2.big = model.chestnut
-      if model.parallax_runner is not None:
-        # needs the frame id and timestamp fill_model_msg just wrote
-        parallax_step(model.parallax_runner, modelv2_send.modelV2, model.parallax_row, sm['carState'], sm['controlsState'].curvature,
-                      parallax_valid and modelv2_send.valid)
-        action = parallax_output(model.parallax_runner, modelv2_send.modelV2, action, parallax_steer)
-        prev_action = action
-        modelv2_send.modelV2.action = action
+      # needs the frame id and timestamp fill_model_msg just wrote
+      parallax_drives = model.parallax_runner is not None and parallax_step(
+        model.parallax_runner, modelv2_send.modelV2, model.parallax_row, sm['carState'], sm['controlsState'].curvature,
+        parallax_valid and modelv2_send.valid, audio_features(), early if model.parallax_runner is runner else None)
+      action = parallax_output(model.parallax_runner, modelv2_send.modelV2, action, parallax_steer)
+      # the ego lane lines keep the head's command near the lane center on the highway, while the driver's switch is on
+      lane_change = DH.lane_change_state in (log.LaneChangeState.laneChangeStarting, log.LaneChangeState.laneChangeFinishing)
+      action = lane_assist_step(action, lane_assist, lane_switch.update(time.monotonic()), parallax_drives, model_output, v_ego, lane_x,
+                                sm['carState'].leftBlinker or sm['carState'].rightBlinker, lane_change, sm['carControl'].latActive)
+      prev_action = action
+      modelv2_send.modelV2.action = action
 
       desire_state = modelv2_send.modelV2.meta.desireState
       l_lane_change_prob = desire_state[log.Desire.laneChangeLeft]

@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from ..context.runtime import Context
+from ..context.runtime import SOURCE_LAG, Context
 from ..pipeline import CameraRunner
 from ..runner import K2_HIGH, K2_LOW, ParallaxRunner, decode_plan
 from ..vision.taps import WIDTH
@@ -37,8 +37,8 @@ class TestRunner(unittest.TestCase):
       self.assertIsNone(self.runner.step(*sample(i)))
     forecast = self.runner.step(*sample(30, right=True))
     self.assertTrue(np.isfinite(forecast.prediction).all())
-    self.assertEqual(forecast.source_frame, 27)
-    self.assertEqual(forecast.source_timestamp_ns, 27 * TICK_NS)
+    self.assertEqual(forecast.source_frame, 30 - SOURCE_LAG)
+    self.assertEqual(forecast.source_timestamp_ns, (30 - SOURCE_LAG) * TICK_NS)
     self.assertEqual(self.runner.policy.context.side, 1)
     self.assertEqual(forecast.as_action()['desiredAcceleration'], forecast.acceleration)
     self.runner.reset()
@@ -91,7 +91,7 @@ class TestRunner(unittest.TestCase):
       self.assertIsNone(self.runner.step(*sample(i), prefix=True))
     for i in range(5, 35):
       self.assertIsNone(self.runner.step(*sample(i)))
-    self.assertEqual(self.runner.step(*sample(35)).source_frame, 32)
+    self.assertEqual(self.runner.step(*sample(35)).source_frame, 35 - SOURCE_LAG)
     with self.assertRaises(ValueError):
       self.runner.step(*sample(36), prefix=True)
     self.assertEqual(self.camera.frames, 0)
@@ -101,7 +101,7 @@ class TestRunner(unittest.TestCase):
     lanes, path = decode_plan(row)
     runner = ParallaxRunner()
     # Inject a known head output after all temporal features become eligible.
-    runner.heads.predict = lambda *_: np.array([3., 10., 0., 0., 0., 0.], np.float32)
+    runner.heads.predict = lambda *_, **__: np.array([3., 10., 0., 0., 0., 0.], np.float32)
 
     def step(frame, speed):
       return runner.step(frame, frame * TICK_NS, speed, .0, False, False, lanes, path, np.zeros((32, 512)),
@@ -113,11 +113,11 @@ class TestRunner(unittest.TestCase):
     self.assertEqual(command.acceleration, 2.)
     self.assertFalse(command.should_stop)
     # no curve speed limit: the head's acceleration goes out as is, also in a turn
-    runner.heads.predict = lambda *_: np.array([1.5, 40., 0., 0., 0., 0.], np.float32)
+    runner.heads.predict = lambda *_, **__: np.array([1.5, 40., 0., 0., 0., 0.], np.float32)
     command = step(31, 10.)
     self.assertAlmostEqual(command.curvature, np.deg2rad(40.) / 10.)
     self.assertEqual(command.acceleration, 1.5)
-    runner.heads.predict = lambda *_: np.array([-4., 0., 0., 0., 0., 0.], np.float32)
+    runner.heads.predict = lambda *_, **__: np.array([-4., 0., 0., 0., 0., 0.], np.float32)
     command = step(32, .299)
     self.assertTrue(command.should_stop)
     self.assertEqual(command.acceleration, -3.5)
@@ -128,7 +128,7 @@ def test_curvature_output_blend():
   lanes, path = decode_plan(row)
   runner = ParallaxRunner()
   # yaw 20 deg/s, curvature output 2 x 3 deg/m: two different curvatures, so the blend is visible
-  runner.heads.predict = lambda *_: np.array([0., 20., 6., 0., 0., 0.], np.float32)
+  runner.heads.predict = lambda *_, **__: np.array([0., 20., 6., 0., 0., 0.], np.float32)
   from_curvature = np.deg2rad(3.)
 
   def curvature(frame, speed):
@@ -151,3 +151,7 @@ def test_curvature_output_blend():
   for i, edge in enumerate((K2_LOW, K2_HIGH)):
     below, above = curvature(38 + 2 * i, edge - 1e-6), curvature(39 + 2 * i, edge + 1e-6)
     assert abs(below - above) < 1e-6
+
+
+from openpilot.selfdrive.modeld.parallax.tests.compat import unittest_class  # parallax test: no pytest in the fork
+TestModule = unittest_class(globals())

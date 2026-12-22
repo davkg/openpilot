@@ -1,9 +1,5 @@
-"""The CPU savings in the context must not change any value."""
-from unittest.mock import patch
-
+"""The CPU savings in the context and the fallback fits must not change any value."""
 import numpy as np
-
-from openpilot.common.test import OpenpilotTestCase
 
 from openpilot.selfdrive.modeld.parallax.context import runtime
 from openpilot.selfdrive.modeld.parallax.context.runtime import SLOTS_M, SLOTS_S, TTL, History
@@ -25,17 +21,20 @@ def context_copy_all(history):
   return older, valid
 
 
-class TestParallaxTiming(OpenpilotTestCase):
-  @patch.object(runtime, 'project', lambda summary: np.asarray(summary[:64], dtype=np.float32))
-  def test_history_context_unchanged(self):
-    rng = np.random.default_rng(3)
-    history = History()
-    # drive, stop for longer than the time-to-live, crawl, drive again
-    speeds = np.r_[np.full(1200, 12.), np.full(7000, 0.), np.full(600, .4), rng.uniform(0., 25., 2000)]
-    for i, speed in enumerate(speeds):
-      history.update(speed, rng.normal(size=512))
-      if i >= 30 and i % 7 == 0:
-        older, valid = history.context()
-        older_ref, valid_ref = context_copy_all(history)
-        np.testing.assert_array_equal(valid, valid_ref)
-        np.testing.assert_array_equal(older, older_ref)
+def test_history_context_unchanged(monkeypatch):
+  monkeypatch.setattr(runtime, 'project', lambda summary: np.asarray(summary[:64], dtype=np.float32))
+  rng = np.random.default_rng(3)
+  history = History()
+  # drive, stop for longer than the time-to-live, crawl, drive again
+  speeds = np.r_[np.full(1200, 12.), np.full(7000, 0.), np.full(600, .4), rng.uniform(0., 25., 2000)]
+  for i, speed in enumerate(speeds):
+    history.update(speed, rng.normal(size=512), i)
+    if i >= 30 and i % 7 == 0:
+      older, valid = history.context()
+      older_ref, valid_ref = context_copy_all(history)
+      np.testing.assert_array_equal(valid, valid_ref)
+      np.testing.assert_array_equal(older, older_ref)
+
+
+from openpilot.selfdrive.modeld.parallax.tests.compat import unittest_class  # parallax test: no pytest in the fork
+TestModule = unittest_class(globals())
