@@ -8,7 +8,6 @@ import numpy as np
 import raylib_nb as rl
 
 from openpilot.common.gps import get_gps_location_service
-from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.ui.onroad.constants import onroad_rect
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.sunnypilot.navd.minimap import MAJOR, MEDIUM, MINIMAP_PATH, MapView, Pose, TileRoads, to_mercator, units_to_meters
@@ -34,7 +33,6 @@ LAST_POSITION_PARAM = "MinimapLastPosition"
 COURSE_SMOOTHING = 0.3  # per-frame fraction of the remaining turn to close, so a new 1 Hz course doesn't snap
 MAX_TILES = 30
 MARGIN = 80  # px of map past each panel edge: at 15 m/px, a redraw every ~40 s at highway speed
-TIMING_SECONDS = 60.0  # TEMP: how often the map's draw times go to the log
 
 
 class TileLoader:
@@ -89,8 +87,6 @@ class MinimapRenderer(Widget):
     self._view = MapView()
     self._image: np.ndarray | None = None  # RGBA, premultiplied: the panel plus MARGIN on each side
     self._missing: set[tuple[int, int]] = set()  # tiles the image covers that weren't loaded yet when it was drawn
-    self._timing: dict[str, list[float]] = {"blit": [], "redraw": []}  # TEMP
-    self._timing_logged = time.monotonic()
     last = ui_state.params.get(LAST_POSITION_PARAM)
     if isinstance(last, dict):
       self._position = (last["latitude"], last["longitude"])
@@ -151,19 +147,14 @@ class MinimapRenderer(Widget):
     car = to_mercator(*position)
     size = (int(panel.width), int(panel.height))
     if self._view.stale(car, size, MARGIN) or any(key in loader.tiles for key in self._missing):
-      t = time.perf_counter()
       self._redraw(loader, car, position[0], size)
-      self._timing["redraw"].append(time.perf_counter() - t)
 
-    t = time.perf_counter()
     assert self._image is not None
     height, width = self._image.shape[:2]
     dx, dy = self._view.offset(car)
     rl.cpu.target_raylib()
     rl.cpu.blit(self._image, width, height, width * 4, False, rl.Rectangle(MARGIN + dx, MARGIN + dy, size[0], size[1]), panel,
                 rl.Vector2(0, 0), 0.0, rl.WHITE, False)
-    self._timing["blit"].append(time.perf_counter() - t)
-    self._log_timing()
     return True
 
   def _redraw(self, loader: TileLoader, car: np.ndarray, latitude: float, size: tuple[int, int]) -> None:
@@ -200,17 +191,6 @@ class MinimapRenderer(Widget):
     rl.cpu.target_raylib()
     self._missing = {(x % count, y) for x, y in covered if (x % count, y) not in loader.tiles}
     self._view.drawn(car, units_px, size)
-
-  def _log_timing(self) -> None:
-    """TEMP: the map's draw times on the device, until they're measured on a drive"""
-    if time.monotonic() - self._timing_logged < TIMING_SECONDS:
-      return
-    self._timing_logged = time.monotonic()
-    blit, redraw = (np.array(self._timing[k]) * 1e3 for k in ("blit", "redraw"))
-    cloudlog.event("minimap draw ms", frames=len(blit), blit_p50=float(np.median(blit)) if len(blit) else None,
-                   blit_p95=float(np.percentile(blit, 95)) if len(blit) else None, redraws=len(redraw),
-                   redraw_p50=float(np.median(redraw)) if len(redraw) else None, redraw_max=float(redraw.max()) if len(redraw) else None)
-    self._timing = {"blit": [], "redraw": []}
 
   @staticmethod
   def _draw_arrow(cx: float, cy: float, course: float, scale: float, color: rl.Color) -> None:
