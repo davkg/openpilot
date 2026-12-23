@@ -6,6 +6,7 @@ See the LICENSE.md file in the root directory for more details.
 """
 from enum import IntEnum
 
+from openpilot.common.constants import CV
 from openpilot.selfdrive.ui.sunnypilot.layouts.settings.cruise_sub_layouts.speed_limit_settings import SpeedLimitSettingsLayout
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.ui.lib.multilang import tr, tr_noop
@@ -29,6 +30,11 @@ ACC_ENABLED_DESCRIPTION = tr_noop("Enable custom Short & Long press increments f
 ACC_NOLONG_DESCRIPTION = tr_noop("This feature can only be used with sunnypilot longitudinal control enabled.")
 ACC_PCMCRUISE_DISABLED_DESCRIPTION = tr_noop("This feature is not supported on this platform due to vehicle limitations.")
 ONROAD_ONLY_DESCRIPTION = tr_noop("Start the vehicle to check vehicle compatibility.")
+
+LAUNCH_DESC = tr_noop("Scale up the model's acceleration when pulling away, up to the Launch Boost Fade Out speed. " +
+                      "Braking and stopping are unchanged, and the follow distance still limits it. 1.00x is stock.")
+LAUNCH_FADE_DESC = tr_noop("Speed where Launch Boost is fully gone. It starts tapering at about 60% of this speed. " +
+                           "Lower it if acceleration feels too strong at higher speeds. Default is 36 mph (58 km/h).")
 
 BOOST_TIERS = (("Aggressive", tr_noop("1 Bar")), ("Standard", tr_noop("2 Bars")), ("Relaxed", tr_noop("3-4 Bars")))
 BOOST_BIAS_DESC = tr_noop("Extra acceleration (m/s^2) added on top of the model's while the road ahead is clear, at this follow distance. " +
@@ -71,6 +77,20 @@ class CruiseLayout(Widget):
                      "and the car then holds the new speed or the closer gap behind a lead. Holding the button still changes the set speed. " +
                      "Speeding up gives way to slowdowns, curves and lane changes, and never goes past your set speed or follow distance."),
       param="SpeedNudge")
+
+    self.launch_gain_big = option_item_sp(tr("Launch Boost - Big Model"), "LaunchGainBig", 100, 150, tr(LAUNCH_DESC), 5,
+                                          use_float_scaling=True, label_callback=lambda v: f"{v / 100:.2f}x")
+    self.launch_gain_small = option_item_sp(tr("Launch Boost - Small Model"), "LaunchGainSmall", 100, 150, tr(LAUNCH_DESC), 5,
+                                            use_float_scaling=True, label_callback=lambda v: f"{v / 100:.2f}x")
+    self.launch_gain_fade_end = option_item_sp(tr("Launch Boost Fade Out"), "LaunchGainFadeEnd", 1500, 4000, tr(LAUNCH_FADE_DESC), 100,
+                                               use_float_scaling=True,
+                                               label_callback=lambda v: f"{int(round(v / 100 * (CV.MPH_TO_KPH if ui_state.is_metric else 1)))}" +
+                                                                        f" {'km/h' if ui_state.is_metric else 'mph'}")
+    self.launch_gain_items = [
+      (self.launch_gain_big, "LaunchGainBig"),
+      (self.launch_gain_small, "LaunchGainSmall"),
+      (self.launch_gain_fade_end, "LaunchGainFadeEnd"),
+    ]
 
     self.accel_boost_items = []
     for name, bars in BOOST_TIERS:
@@ -117,6 +137,7 @@ class CruiseLayout(Widget):
       self.scc_v_toggle,
       self.scc_m_toggle,
       self.speed_nudge_toggle,
+      *(item for item, _ in self.launch_gain_items),
       *(item for item, _ in self.accel_boost_items),
       *(item for item, _ in self.stop_distance_items),
       self.custom_acc_toggle,
@@ -189,7 +210,8 @@ class CruiseLayout(Widget):
       self.speed_nudge_toggle.action_item.set_enabled(False)
       self.icbm_toggle.set_description(tr(ONROAD_ONLY_DESCRIPTION))
 
-    for item, key in self.accel_boost_items + self.stop_distance_items:
+    self.launch_gain_big.set_visible(ui_state.chestnut_present)
+    for item, key in self.launch_gain_items + self.accel_boost_items + self.stop_distance_items:
       item.action_item.set_value(int(round(ui_state.params.get(key, return_default=True) * 100)))  # pick up sunnylink changes
 
     show_custom_acc_desc = False

@@ -239,6 +239,36 @@ sections:
       - type: capability
         field: has_icbm
         equals: true
+- id: launch_boost
+  title: Launch Boost
+  description: Scale up the model's acceleration when pulling away, up to the fade out speed. Braking and stopping are
+    unchanged, and the follow distance still limits it. 1.00x is stock.
+  enablement:
+  - $ref: '#/macros/longitudinal'
+  items:
+  - key: LaunchGainBig
+    widget: option
+    title: Big Model
+    min: 1.0
+    max: 1.5
+    step: 0.05
+    unit: x
+  - key: LaunchGainSmall
+    widget: option
+    title: Small Model
+    min: 1.0
+    max: 1.5
+    step: 0.05
+    unit: x
+  - key: LaunchGainFadeEnd
+    widget: option
+    title: Fade Out
+    description: Speed where the boost is fully gone. It starts tapering at about 60% of this speed. Lower it if
+      acceleration feels too strong at higher speeds. Default is 36 mph.
+    min: 15
+    max: 40
+    step: 1
+    unit: mph
 - id: accel_boost
   title: Accel Boost
   description: Extra acceleration on top of the model's while the road ahead is clear, per follow distance. Bias adds
@@ -313,33 +343,3 @@ sections:
     max: 8.0
     step: 0.1
     unit: m
-- id: launch_boost
-  title: Launch Boost
-  description: Scale up the model's acceleration when pulling away, up to the fade out speed. Braking and stopping are
-    unchanged, and the follow distance still limits it. 1.00x is stock.
-  enablement:
-  - $ref: '#/macros/longitudinal'
-  items:
-  - key: LaunchGainBig
-    widget: option
-    title: Big Model
-    min: 1.0
-    max: 1.5
-    step: 0.05
-    unit: x
-  - key: LaunchGainSmall
-    widget: option
-    title: Small Model
-    min: 1.0
-    max: 1.5
-    step: 0.05
-    unit: x
-  - key: LaunchGainFadeEnd
-    widget: option
-    title: Fade Out
-    description: Speed where the boost is fully gone. It starts tapering at about 60% of this speed. Lower it if
-      acceleration feels too strong at higher speeds. Default is 36 mph.
-    min: 15
-    max: 40
-    step: 1
-    unit: mph
