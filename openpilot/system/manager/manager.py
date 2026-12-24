@@ -20,6 +20,7 @@ from openpilot.common.swaglog import cloudlog, add_file_handler
 from openpilot.common.version import get_build_metadata
 from openpilot.common.hardware.hw import Paths
 
+from openpilot.sunnypilot.models.model_name import DEFAULT_BIG_MODEL, DEFAULT_MODEL
 from openpilot.sunnypilot.system.params_migration import run_migration
 
 
@@ -80,6 +81,9 @@ def manager_init() -> None:
   params.put_bool("IsReleaseBranch", build_metadata.release_channel, block=True)
   params.put_bool("IsReleaseSpBranch", build_metadata.release_sp_channel, block=True)
   params.put("HardwareSerial", serial, block=True)
+  # only for route logs (initData): an empty ActiveBundle slot doesn't say which default model it means
+  params.put("ModelManager_DefaultModel", DEFAULT_MODEL, block=True)
+  params.put("ModelManager_DefaultModelChestnut", DEFAULT_BIG_MODEL, block=True)
 
   # set dongle id
   reg_res = register(show_spinner=True)
