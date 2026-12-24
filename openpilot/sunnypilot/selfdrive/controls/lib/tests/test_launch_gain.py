@@ -5,15 +5,15 @@ from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.sunnypilot import PARAMS_UPDATE_PERIOD
-from openpilot.sunnypilot.selfdrive.controls.lib.launch_gain import LaunchGain, FADE_START, GAIN_RATE, MAX_FADE_END, MIN_FADE_END
+from openpilot.sunnypilot.selfdrive.controls.lib.launch_gain import LaunchGain, FADE_START, GAIN_RATE, BIAS_FADE_BP, BIAS_RATE, MAX_FADE_END, MIN_FADE_END
 
 BIG, SMALL = 1.25, 1.1
 FADE_END = 36.  # mph
 
 
-def gain_params(big=BIG, small=SMALL, fade_end=FADE_END):
+def gain_params(big=BIG, small=SMALL, fade_end=FADE_END, bias=0.):
   params = mock.MagicMock()
-  values = {"LaunchGainBig": big, "LaunchGainSmall": small, "LaunchGainFadeEnd": fade_end}
+  values = {"LaunchGainBig": big, "LaunchGainSmall": small, "LaunchGainFadeEnd": fade_end, "LaunchBiasBig": bias}
   params.get.side_effect = lambda key, return_default=False: values[key]
   params.values = values
   return params
@@ -75,3 +75,50 @@ class TestLaunchGain(OpenpilotTestCase):
     self.assertAlmostEqual(self.settled(lg, 2., seconds=PARAMS_UPDATE_PERIOD + 1.), 1.4)
     params.values["LaunchGainFadeEnd"] = 20.
     self.assertAlmostEqual(self.settled(lg, 20. * CV.MPH_TO_MS, seconds=PARAMS_UPDATE_PERIOD + 1.), 1.0)
+
+
+class TestLaunchBias(OpenpilotTestCase):
+  BIAS = 0.5
+
+  def setUp(self):
+    super().setUp()
+    self.lg = LaunchGain(gain_params(big=1., small=1., bias=self.BIAS))
+
+  def run_for(self, v_ego, a, seconds=1., **kwargs):
+    for _ in range(round(seconds / DT_MDL)):
+      out = self.lg.update(sm(v_ego, **kwargs), a)
+    return out
+
+  def test_off_is_stock(self):
+    self.lg = LaunchGain(gain_params(big=1., small=1.))
+    self.assertEqual(self.run_for(0., 0.2), 0.2)
+
+  def test_waits_for_the_model_to_go(self):
+    self.assertEqual(self.run_for(0., 0.05, should_stop=True), 0.05)
+    self.assertEqual(self.run_for(0., -0.1), -0.1)
+    self.assertAlmostEqual(self.lg.update(sm(0.), 0.2), 0.2 + BIAS_RATE * DT_MDL)  # ramps in
+    self.assertAlmostEqual(self.run_for(0., 0.2), 0.2 + self.BIAS)
+
+  def test_hesitation_shrinks_it(self):
+    self.run_for(0.2, 0.2)
+    self.assertAlmostEqual(self.lg.update(sm(0.2), 0.02), 0.02 + 0.2 * self.BIAS)
+
+  def test_fades_with_speed(self):
+    self.run_for(0., 1.)
+    self.assertAlmostEqual(self.run_for(BIAS_FADE_BP[0], 1.), 1. + self.BIAS)
+    self.assertAlmostEqual(self.run_for(sum(BIAS_FADE_BP) / 2, 1.), 1. + self.BIAS / 2)
+    self.assertAlmostEqual(self.run_for(BIAS_FADE_BP[1], 1.), 1.)
+    self.assertAlmostEqual(self.run_for(1., 1.), 1.)  # slowing back down without stopping does not bring it back
+
+  def test_backing_off_ends_it_until_the_next_stop(self):
+    self.run_for(0., 0.5)
+    self.assertEqual(self.run_for(1., -0.2, seconds=DT_MDL), -0.2)
+    self.assertAlmostEqual(self.run_for(1., 0.5), 0.5)
+    self.run_for(0., -0.2, should_stop=True)
+    self.assertAlmostEqual(self.run_for(0., 0.5), 0.5 + self.BIAS)
+
+  def test_not_while_already_rolling(self):
+    self.assertAlmostEqual(self.run_for(1., 0.5), 0.5)
+
+  def test_small_model_untouched(self):
+    self.assertAlmostEqual(self.run_for(0., 0.5, big=False), 0.5)

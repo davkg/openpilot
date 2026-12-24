@@ -990,7 +990,7 @@
         {
           "id": "launch_boost",
           "title": "Launch Boost",
-          "description": "Scale up the model's acceleration when pulling away, up to the fade out speed. Braking and stopping are unchanged, and the follow distance still limits it. 1.00x is stock.",
+          "description": "Stronger acceleration when pulling away. Bias adds a fixed m/s\u00b2 for the first 5 mph, gain scales the model's acceleration up to the fade out speed (1.00x is stock). Braking and stopping are unchanged, and the follow distance still limits it.",
           "enablement": [
             {
               "type": "capability",
@@ -1000,9 +1000,19 @@
           ],
           "items": [
             {
+              "key": "LaunchBiasBig",
+              "widget": "option",
+              "title": "Bias - Big Model",
+              "description": "Extra acceleration for the first 5 mph after a stop, once the model starts to go. 0 is off.",
+              "min": 0.0,
+              "max": 1.0,
+              "step": 0.05,
+              "unit": "m/s\u00b2"
+            },
+            {
               "key": "LaunchGainBig",
               "widget": "option",
-              "title": "Big Model",
+              "title": "Gain - Big Model",
               "min": 1.0,
               "max": 1.5,
               "step": 0.05,
@@ -1011,7 +1021,7 @@
             {
               "key": "LaunchGainSmall",
               "widget": "option",
-              "title": "Small Model",
+              "title": "Gain - Small Model",
               "min": 1.0,
               "max": 1.5,
               "step": 0.05,
@@ -1020,8 +1030,8 @@
             {
               "key": "LaunchGainFadeEnd",
               "widget": "option",
-              "title": "Fade Out",
-              "description": "Speed where the boost is fully gone. It starts tapering at about 60% of this speed. Lower it if acceleration feels too strong at higher speeds. Default is 36 mph.",
+              "title": "Gain Fade Out",
+              "description": "Speed where the gain is fully gone. It starts tapering at about 60% of this speed. Lower it if acceleration feels too strong at higher speeds. Default is 36 mph.",
               "min": 15,
               "max": 40,
               "step": 1,

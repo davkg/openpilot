@@ -260,6 +260,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"LaunchGainBig", {PERSISTENT | BACKUP, FLOAT, "1.25"}},  // multiplier on the big model's launch accel, see launch_gain.py
     {"LaunchGainSmall", {PERSISTENT | BACKUP, FLOAT, "1.0"}},  // same, for the small model
     {"LaunchGainFadeEnd", {PERSISTENT | BACKUP, FLOAT, "36.0"}},  // mph, the launch gain is gone by this speed
+    {"LaunchBiasBig", {PERSISTENT | BACKUP, FLOAT, "0.0"}},  // m/s^2 added off the line with the big model, see launch_gain.py
     {"AccelBoostBiasAggressive", {PERSISTENT | BACKUP, FLOAT, "0.3"}},  // m/s^2, accel boost per follow-time tier, see accel_boost_params.py
     {"AccelBoostGainAggressive", {PERSISTENT | BACKUP, FLOAT, "0.2"}},  // fraction of the model's accel
     {"AccelBoostBiasStandard", {PERSISTENT | BACKUP, FLOAT, "0.15"}},

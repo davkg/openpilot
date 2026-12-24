@@ -137,6 +137,7 @@ class LongitudinalPlannerSP:
     longitudinalPlanSP.e2eAccel = float(e2e_accel)
     self.speed_nudge.fill(longitudinalPlanSP.speedNudge)
     longitudinalPlanSP.launchGain = self.launch_gain.gain
+    longitudinalPlanSP.launchBias = float(self.launch_gain.bias)
 
     # Smart Cruise Control
     smartCruiseControl = longitudinalPlanSP.smartCruiseControl

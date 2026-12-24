@@ -31,9 +31,11 @@ ACC_NOLONG_DESCRIPTION = tr_noop("This feature can only be used with sunnypilot 
 ACC_PCMCRUISE_DISABLED_DESCRIPTION = tr_noop("This feature is not supported on this platform due to vehicle limitations.")
 ONROAD_ONLY_DESCRIPTION = tr_noop("Start the vehicle to check vehicle compatibility.")
 
-LAUNCH_DESC = tr_noop("Scale up the model's acceleration when pulling away, up to the Launch Boost Fade Out speed. " +
+LAUNCH_DESC = tr_noop("Scale up the model's acceleration when pulling away, up to the Launch Boost Gain Fade Out speed. " +
                       "Braking and stopping are unchanged, and the follow distance still limits it. 1.00x is stock.")
-LAUNCH_FADE_DESC = tr_noop("Speed where Launch Boost is fully gone. It starts tapering at about 60% of this speed. " +
+LAUNCH_BIAS_DESC = tr_noop("Extra acceleration (m/s^2) for the first 5 mph (8 km/h) after a stop, once the model starts to go. " +
+                           "The follow distance still limits it. 0.00 is off.")
+LAUNCH_FADE_DESC = tr_noop("Speed where Launch Boost Gain is fully gone. It starts tapering at about 60% of this speed. " +
                            "Lower it if acceleration feels too strong at higher speeds. Default is 36 mph (58 km/h).")
 
 BOOST_TIERS = (("Aggressive", tr_noop("1 Bar")), ("Standard", tr_noop("2 Bars")), ("Relaxed", tr_noop("3-4 Bars")))
@@ -78,15 +80,18 @@ class CruiseLayout(Widget):
                      "Speeding up gives way to slowdowns, curves and lane changes, and never goes past your set speed or follow distance."),
       param="SpeedNudge")
 
-    self.launch_gain_big = option_item_sp(tr("Launch Boost - Big Model"), "LaunchGainBig", 100, 150, tr(LAUNCH_DESC), 5,
+    self.launch_gain_big = option_item_sp(tr("Launch Boost Gain - Big Model"), "LaunchGainBig", 100, 150, tr(LAUNCH_DESC), 5,
                                           use_float_scaling=True, label_callback=lambda v: f"{v / 100:.2f}x")
-    self.launch_gain_small = option_item_sp(tr("Launch Boost - Small Model"), "LaunchGainSmall", 100, 150, tr(LAUNCH_DESC), 5,
+    self.launch_gain_small = option_item_sp(tr("Launch Boost Gain - Small Model"), "LaunchGainSmall", 100, 150, tr(LAUNCH_DESC), 5,
                                             use_float_scaling=True, label_callback=lambda v: f"{v / 100:.2f}x")
-    self.launch_gain_fade_end = option_item_sp(tr("Launch Boost Fade Out"), "LaunchGainFadeEnd", 1500, 4000, tr(LAUNCH_FADE_DESC), 100,
+    self.launch_gain_fade_end = option_item_sp(tr("Launch Boost Gain Fade Out"), "LaunchGainFadeEnd", 1500, 4000, tr(LAUNCH_FADE_DESC), 100,
                                                use_float_scaling=True,
                                                label_callback=lambda v: f"{int(round(v / 100 * (CV.MPH_TO_KPH if ui_state.is_metric else 1)))}" +
                                                                         f" {'km/h' if ui_state.is_metric else 'mph'}")
+    self.launch_bias_big = option_item_sp(tr("Launch Boost Bias - Big Model"), "LaunchBiasBig", 0, 100, tr(LAUNCH_BIAS_DESC), 5,
+                                          use_float_scaling=True, label_callback=lambda v: f"{v / 100:.2f}")
     self.launch_gain_items = [
+      (self.launch_bias_big, "LaunchBiasBig"),
       (self.launch_gain_big, "LaunchGainBig"),
       (self.launch_gain_small, "LaunchGainSmall"),
       (self.launch_gain_fade_end, "LaunchGainFadeEnd"),
@@ -211,6 +216,7 @@ class CruiseLayout(Widget):
       self.icbm_toggle.set_description(tr(ONROAD_ONLY_DESCRIPTION))
 
     self.launch_gain_big.set_visible(ui_state.chestnut_present)
+    self.launch_bias_big.set_visible(ui_state.chestnut_present)
     for item, key in self.launch_gain_items + self.accel_boost_items + self.stop_distance_items:
       item.action_item.set_value(int(round(ui_state.params.get(key, return_default=True) * 100)))  # pick up sunnylink changes
 
