@@ -5,14 +5,28 @@ This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
 
+import numpy as np
+
+from opendbc.car.honda.values import CAR as HONDA
 from openpilot.sunnypilot.selfdrive.controls.lib.nnlc.nnlc import NeuralNetworkLateralControl
 from openpilot.sunnypilot.selfdrive.controls.lib.latcontrol_torque_ext_override import LatControlTorqueExtOverride
+
+# Civic 2022: the stock gain corrects town errors with 3-5x less torque than the angle PID did, and curves came out
+# ~25% short. Faded out by 50 mph, where the car answers torque 3-4x more and the stability margin is thin.
+CIVIC_2022_KP_SCALE = ([5., 8., 15.5, 22.5], [1., 1.5, 1.5, 1.])  # m/s
+
+
+def scale_kp(k_p, scale):
+  speeds = sorted({*k_p[0], *scale[0]})
+  return [speeds, [float(np.interp(v, *k_p) * np.interp(v, *scale)) for v in speeds]]
 
 
 class LatControlTorqueExt(NeuralNetworkLateralControl, LatControlTorqueExtOverride):
   def __init__(self, lac_torque, CP, CP_SP, CI):
     NeuralNetworkLateralControl.__init__(self, lac_torque, CP, CP_SP, CI)
     LatControlTorqueExtOverride.__init__(self, CP)
+    if CP.carFingerprint == HONDA.HONDA_CIVIC_2022:
+      lac_torque.pid._k_p = scale_kp(lac_torque.pid._k_p, CIVIC_2022_KP_SCALE)
 
   def update(self, CS, VM, pid, params, ff, pid_log, setpoint, measurement, calibrated_pose, roll_compensation,
              desired_lateral_accel, actual_lateral_accel, lateral_accel_deadzone, gravity_adjusted_lateral_accel,

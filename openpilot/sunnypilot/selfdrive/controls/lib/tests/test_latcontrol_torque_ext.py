@@ -23,13 +23,12 @@ from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.common.test import OpenpilotTestCase
 
 
-def _make_controller(enhanced=False, nnlc=False):
+def _make_controller(enhanced=False, nnlc=False, car_name=HONDA.HONDA_CIVIC):
   params = Params()
   params.put_bool("EnforceTorqueControl", True, block=True)
   params.put_bool("LateralJerkTorqueController", enhanced, block=True)
   params.put_bool("NeuralNetworkLateralControl", nnlc, block=True)
 
-  car_name = HONDA.HONDA_CIVIC
   CarInterface = interfaces[car_name]
   CP = CarInterface.get_non_essential_params(car_name)
   CP_SP = CarInterface.get_non_essential_params_sp(CP, car_name)
@@ -93,6 +92,13 @@ class TestLatControlTorqueExt(OpenpilotTestCase):
     controller, _, _ = _make_controller(enhanced=True, nnlc=True)
     assert not controller.extension._jerk_aware_enabled
     assert not controller.extension.enabled
+
+  def test_civic_2022_town_gain(self):
+    stock = _make_controller()[0].pid
+    civic = _make_controller(car_name=HONDA.HONDA_CIVIC_2022)[0].pid
+    for speed, scale in ((3., 1.), (10., 1.5), (15., 1.5), (22.5, 1.), (30., 1.), (40., 1.)):
+      stock.speed = civic.speed = speed
+      self.assertAlmostEqual(civic.k_p / stock.k_p, scale, places=6, msg=f"{speed} m/s")
 
   def test_update_enhanced_only(self):
     controller, VM, _ = _make_controller(enhanced=True, nnlc=False)
