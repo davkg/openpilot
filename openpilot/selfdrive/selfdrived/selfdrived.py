@@ -158,6 +158,11 @@ class SelfdriveD(CruiseHelper):
 
     # chestnut_gps_hold is one-shot: it exits once the boot GPS hold ends (or is skipped)
     self.ignored_processes = {'mapd', 'chestnut_gps_hold'}
+    # some comma three with NVMe experience NVMe dropouts mid-drive that
+    # cause loggerd to crash on write, so ignore it only on that platform
+    nvme_expected = os.path.exists('/dev/nvme0n1') or (not os.path.isfile("/persist/comma/living-in-the-moment"))
+    if HARDWARE.get_device_type() == 'tici' and nvme_expected:
+      self.ignored_processes.add('loggerd')
 
     # Determine startup event
     is_remote = build_metadata.openpilot.comma_remote or build_metadata.openpilot.sunnypilot_remote
