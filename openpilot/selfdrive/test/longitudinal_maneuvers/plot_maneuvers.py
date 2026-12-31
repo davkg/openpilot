@@ -138,7 +138,7 @@ _check_solver_freshness()
 
 # ---- configuration -------------------------------------------------------
 # Follow times (s) to run. Order controls PNG sort order via the slug prefix.
-FOLLOW_TIMES = (0.7, 0.8, 1.2, 1.5, 2.0)
+FOLLOW_TIMES = (0.6, 0.8, 1.2, 1.5, 2.0)
 
 # Coast band: aTarget within this range counts as "lift-off-throttle" coasting.
 COAST_BAND = (-0.5, -0.05)

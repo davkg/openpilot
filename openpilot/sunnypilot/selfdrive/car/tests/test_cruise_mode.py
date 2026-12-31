@@ -84,7 +84,7 @@ class TestCruiseHelper(OpenpilotTestCase):
     return events
 
   def test_follow_time_taps(self) -> None:
-    """Distance tap steps closer, LKAS tap farther (0.2 s above 1.0 s), silently (no alert or chime)."""
+    """Distance tap steps closer, LKAS tap farther, silently (no alert or chime)."""
     self.reset()
     self.cruise_helper.follow_time = 1.2
 
@@ -94,7 +94,7 @@ class TestCruiseHelper(OpenpilotTestCase):
     assert not events.events
 
     events = self._tap(ButtonType.gapAdjustCruise)
-    assert self.cruise_helper.follow_time == 0.9
+    assert self.cruise_helper.follow_time == 0.8
 
     events = self._tap(ButtonType.lkas)
     events = self._tap(ButtonType.lkas)
@@ -123,34 +123,36 @@ class TestCruiseHelper(OpenpilotTestCase):
     assert self.cruise_helper.follow_time == 1.2
 
   def test_follow_time_stays_on_grid(self) -> None:
-    """Repeated float steps must not drift: 0.7 + 3 x 0.1 has to land exactly on the 1.0 bar threshold."""
+    """Repeated float steps must not drift: 0.6 + 2 x 0.2 has to land exactly on the 1.0 bar threshold."""
     t = MIN_FOLLOW_TIME
-    for _ in range(3):
+    for _ in range(2):
       t = step_follow_time(t, 1)
     assert t == 1.0
     assert follow_time_bars(t) == 2
 
   def test_follow_time_steps(self) -> None:
-    """0.1 s steps up to 1.0 s, 0.2 s above, symmetric both ways; off-grid saved values snap onto the grid."""
+    """0.2 s steps, symmetric both ways; off-grid saved values snap onto the grid."""
     up = [MIN_FOLLOW_TIME]
     while up[-1] < MAX_FOLLOW_TIME:
       up.append(step_follow_time(up[-1], 1))
-    assert up == [0.7, 0.8, 0.9, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0]
+    assert up == [0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0]
 
     down = [MAX_FOLLOW_TIME]
     while down[-1] > MIN_FOLLOW_TIME:
       down.append(step_follow_time(down[-1], -1))
     assert down == up[::-1]
 
+    assert step_follow_time(0.9, 1) == 1.0
+    assert step_follow_time(0.7, -1) == 0.6
     assert step_follow_time(1.3, 1) == 1.4
     assert step_follow_time(1.3, -1) == 1.2
 
   def test_follow_time_bars(self) -> None:
-    for t, bars in ((0.7, 1), (0.9, 1), (1.0, 2), (1.2, 2), (1.3, 3), (1.6, 3), (1.7, 4), (2.0, 4)):
+    for t, bars in ((0.6, 1), (0.9, 1), (1.0, 2), (1.2, 2), (1.3, 3), (1.6, 3), (1.7, 4), (2.0, 4)):
       assert follow_time_bars(t) == bars, t
 
   def test_follow_time_personality(self) -> None:
     # the accel boost tier follows the dash bars
     P = log.LongitudinalPersonality
-    for t, personality in ((0.7, P.aggressive), (0.9, P.aggressive), (1.0, P.standard), (1.2, P.standard), (1.4, P.relaxed), (2.0, P.relaxed)):
+    for t, personality in ((0.6, P.aggressive), (0.9, P.aggressive), (1.0, P.standard), (1.2, P.standard), (1.4, P.relaxed), (2.0, P.relaxed)):
       assert follow_time_personality(t) == personality, t

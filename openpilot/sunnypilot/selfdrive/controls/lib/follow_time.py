@@ -7,10 +7,10 @@ import numpy as np
 
 from openpilot.cereal import log
 
-MIN_FOLLOW_TIME = 0.7  # s
+MIN_FOLLOW_TIME = 0.6  # s
 MAX_FOLLOW_TIME = 2.0  # s
-# button steps: 0.1 s up to 1.0 s, 0.2 s above
-FOLLOW_TIME_STEPS = (0.7, 0.8, 0.9, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0)  # s
+# button steps: 0.2 s apart
+FOLLOW_TIME_STEPS = (0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0)  # s
 DEFAULT_FOLLOW_TIME = 1.2  # s, matches the LongFollowTime param default
 
 # dash distance bars: 1 bar < 1.0 s, 2 bars < 1.3 s, 3 bars < 1.7 s, else 4
@@ -18,7 +18,7 @@ _BAR_THRESHOLDS = (1.0, 1.3, 1.7)
 
 
 def clip_follow_time(t: float) -> float:
-  # round to the step grid so repeated +/-0.1 never drifts across a bar threshold
+  # round to the step grid so repeated steps never drift across a bar threshold
   return round(float(np.clip(t, MIN_FOLLOW_TIME, MAX_FOLLOW_TIME)), 1)
 
 
